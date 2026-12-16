@@ -149,7 +149,8 @@ const DEFAULTS = {
     {id:101, name:"Sister",             total:4000, paid:0},
     {id:102, name:"Monzo Flex arrears", total:1000, paid:0},
     {id:103, name:"I Cornea",           total:150,  paid:0},
-    {id:104, name:"Vlad P.",            total:100,  paid:0}
+    {id:104, name:"Vlad P.",            total:100,  paid:0},
+    {id:105, name:"Monzo overdraft",    total:2000, paid:0, note:"£54/month interest"}
   ],
   habits: [
     {id:201, name:"Weed",    cost:25, perDays:2.5, target:300, logs:[]},
@@ -197,9 +198,15 @@ function load(){
   }
   if(!merged.dueDaysFixed){
     // real direct-debit dates, read off the 2026 statements
-    const REAL_DAY = {1:1, 2:9, 3:18, 4:18, 5:1, 6:15, 7:1, 8:10, 9:14};
+    const REAL_DAY = {1:1, 2:9, 3:18, 4:18, 5:1, 6:15, 7:18, 8:10, 9:25};
     for(const o of (merged.obligations||[])) if(REAL_DAY[o.id]) o.dueDay = REAL_DAY[o.id];
     merged.dueDaysFixed = true;
+  }
+  if(!merged.odFixed){
+    // dates straight from Sergiu: Flex 25th, internet 18th
+    for(const o of (merged.obligations||[])){ if(o.id===9) o.dueDay = 25; if(o.id===7) o.dueDay = 18; }
+    if(!(merged.debts||[]).some(d=>d.id===105)) merged.debts.push({id:105, name:"Monzo overdraft", total:2000, paid:0, note:"£54/month interest"});
+    merged.odFixed = true;
   }
   return merged;
 }
@@ -615,6 +622,7 @@ function viewMoney(){
     const pct = d.total>0 ? Math.min(100, d.paid/d.total*100) : 0;
     html += `<div style="margin-top:12px">
       <div class="row"><b>${d.name}</b><b style="color:${left===0?"var(--acc)":"var(--warn)"}">${money(left)}</b></div>
+      ${d.note?`<div class="dim">${d.note}</div>`:""}
       <div class="progress"><i style="width:${pct}%"></i></div>
       <button class="ghost" onclick="openDebt(${d.id})" style="padding-left:0">log a payment</button>
     </div>`;
