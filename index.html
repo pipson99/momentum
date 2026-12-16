@@ -80,6 +80,16 @@
   .item .del{background:transparent; color:var(--dim); padding:6px 8px; font-size:15px;}
   .blockhead{display:flex; justify-content:space-between; align-items:baseline; margin-top:10px;}
   .blockhead .t{font-size:11px; font-weight:800; letter-spacing:1.2px; color:var(--dim);}
+  .cal{display:grid; grid-template-columns:repeat(7,1fr); gap:5px; margin-top:10px;}
+  .cal .dow{text-align:center; font-size:10px; color:var(--dim); font-weight:700;}
+  .cal .cell{aspect-ratio:1; border-radius:9px; background:#11161E; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; font-size:13px; font-weight:700; position:relative; gap:2px;}
+  .cal .cell.empty{background:transparent;}
+  .cal .cell.today{outline:2px solid var(--acc);}
+  .cal .cell .dot{width:5px; height:5px; border-radius:50%; background:#5AC8FA;}
+  .cal .cell .n{line-height:1;}
+  .calfoot{display:flex; justify-content:space-between; align-items:center; margin-top:6px;}
+  .calfoot button{padding:8px 12px; font-size:14px;}
 </style>
 </head>
 <body>
@@ -125,15 +135,15 @@ const DEFAULTS = {
   shiftStart: null,
   shifts: [],
   obligations: [
-    {id:1, name:"Loan",              amount:226.00, dueDay:1},
-    {id:2, name:"Car (Audi)",        amount:287.02, dueDay:9},
-    {id:3, name:"Insurance (Audi)",  amount:159.05, dueDay:19},
-    {id:4, name:"Insurance (Citroen)",amount:76.41, dueDay:19},
-    {id:5, name:"Zego (Citroen)",    amount:28.00,  dueDay:1},
-    {id:6, name:"Phone",             amount:86.40,  dueDay:16},
-    {id:7, name:"Internet",          amount:49.00,  dueDay:1},
-    {id:8, name:"YouTube Premium",   amount:13.00,  dueDay:13},
-    {id:9, name:"Monzo Flex",        amount:300.00, dueDay:1}
+    {id:1, name:"Loan",               amount:226.00, dueDay:1},
+    {id:2, name:"Car (Audi)",         amount:287.02, dueDay:9},
+    {id:3, name:"Insurance (Audi)",   amount:159.05, dueDay:18},
+    {id:4, name:"Insurance (Citroen)",amount:76.41,  dueDay:18},
+    {id:5, name:"Zego (pay-as-you-go)",amount:28.00, dueDay:1},
+    {id:6, name:"Phone",              amount:86.40,  dueDay:15},
+    {id:7, name:"Internet",           amount:49.00,  dueDay:1},
+    {id:8, name:"YouTube Premium",    amount:13.00,  dueDay:10},
+    {id:9, name:"Monzo Flex",         amount:300.00, dueDay:14}
   ],
   debts: [
     {id:101, name:"Sister",             total:4000, paid:0},
@@ -184,6 +194,12 @@ function load(){
   if(!merged.seeded && window.MOMENTUM_SEED && Array.isArray(window.MOMENTUM_SEED)){
     merged.shifts = window.MOMENTUM_SEED.map((r,i)=>({id: i+1, start:r[0], end:r[1], miles:r[2], gross:r[3], tips:0, net:r[4]}));
     merged.seeded = true;
+  }
+  if(!merged.dueDaysFixed){
+    // real direct-debit dates, read off the 2026 statements
+    const REAL_DAY = {1:1, 2:9, 3:18, 4:18, 5:1, 6:15, 7:1, 8:10, 9:14};
+    for(const o of (merged.obligations||[])) if(REAL_DAY[o.id]) o.dueDay = REAL_DAY[o.id];
+    merged.dueDaysFixed = true;
   }
   return merged;
 }
@@ -303,9 +319,96 @@ function routineDoneToday(){ return allItems().filter(i=>isDone(i.id)).length; }
 function escapeHtml(s){ return String(s).replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
 function escapeJs(s){ return String(s).replace(/\\/g,"\\\\").replace(/'/g,"\\'"); }
 
+// ---------- CALENDAR & PROFILE ----------
+let calMonth = new Date(); calMonth.setDate(1);
+function dayKeyOf(d){ const p=n=>String(n).padStart(2,"0"); return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate()); }
+function dayStats(key){
+  const done = (S.checks[key]||[]).length;
+  const sh = S.shifts.filter(s=>dayKeyOf(new Date(s.start)) === key);
+  const hours = sh.reduce((a,s)=>a+(s.end-s.start)/3600000, 0);
+  const gross = sh.reduce((a,s)=>a+s.gross+s.tips, 0);
+  let spend = 0;
+  for(const h of S.habits) for(const l of h.logs) if(dayKeyOf(new Date(l.ts))===key) spend += l.amount;
+  return {done, shifts:sh.length, hours, gross, spend};
+}
+function calKey(y,m,d){ const p=n=>String(n).padStart(2,"0"); return y+"-"+p(m+1)+"-"+p(d); }
+
+function viewCalendar(){
+  const y = calMonth.getFullYear(), m = calMonth.getMonth();
+  const first = new Date(y, m, 1);
+  const offset = (first.getDay() + 6) % 7;           // Monday-first
+  const daysInMonth = new Date(y, m+1, 0).getDate();
+  const total = allItems().length || 1;
+  const today = todayKey();
+  const monthName = first.toLocaleDateString("en-GB", {month:"long", year:"numeric"});
+
+  let cells = "";
+  for(const d of ["M","T","W","T","F","S","S"]) cells += `<div class="dow">${d}</div>`;
+  for(let i=0;i<offset;i++) cells += `<div class="cell empty"></div>`;
+  let monthTicks = 0, monthShifts = 0, monthGross = 0;
+  for(let d=1; d<=daysInMonth; d++){
+    const key = calKey(y,m,d);
+    const st = dayStats(key);
+    monthTicks += st.done; monthShifts += st.shifts; monthGross += st.gross;
+    const ratio = Math.min(1, st.done/total);
+    const bg = st.done ? `rgba(111,227,111,${0.14 + ratio*0.55})` : "";
+    cells += `<div class="cell ${key===today?"today":""}" style="${bg?"background:"+bg+";":""}" onclick="openDay('${key}')">
+      <span class="n">${d}</span>${st.shifts?`<span class="dot"></span>`:""}</div>`;
+  }
+  return `<div class="card">
+    <div class="calfoot">
+      <button class="ghost" onclick="moveMonth(-1)">‹</button>
+      <b>${monthName}</b>
+      <button class="ghost" onclick="moveMonth(1)">›</button>
+    </div>
+    <div class="cal">${cells}</div>
+    <div class="hint">Green = routine ticks that day · blue dot = a shift logged · tap a day for the detail.</div>
+    <div class="dim" style="margin-top:8px">${monthTicks} ticks · ${monthShifts} shifts · ${money(monthGross)}</div>
+  </div>`;
+}
+function moveMonth(n){ calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth()+n, 1); render(); }
+function openDay(key){
+  const st = dayStats(key);
+  const items = allItems();
+  const doneIds = S.checks[key] || [];
+  const sh = S.shifts.filter(s=>dayKeyOf(new Date(s.start)) === key);
+  let html = `<h2>${new Date(key).toLocaleDateString("en-GB", {weekday:"long", day:"numeric", month:"long"})}</h2>
+    <div class="dim">${st.done}/${items.length} routine ticks · ${st.shifts} shift(s) · ${money(st.gross)}${st.spend?" · "+money(st.spend)+" on habits":""}</div>`;
+  if(doneIds.length){
+    html += `<div style="margin-top:12px">` + items.filter(i=>doneIds.includes(i.id)).map(i=>`<div class="item done"><span class="tick">✓</span><div class="name">${escapeHtml(i.name)}</div></div>`).join("") + `</div>`;
+  } else html += `<div class="dim" style="margin-top:12px">Nothing ticked.</div>`;
+  if(sh.length) html += `<div class="dim" style="margin-top:12px">${sh.map(s=>`${money(s.gross+s.tips)} · ${((s.end-s.start)/3600000).toFixed(1)}h · ${money(perHour(s))}/hr`).join("<br>")}</div>`;
+  html += `<button class="ghost wide" onclick="closeModal()">close</button>`;
+  modal(html);
+}
+
+function profile(){
+  const days = Object.keys(S.checks).filter(k=>S.checks[k] && S.checks[k].length);
+  const ticks = days.reduce((a,k)=>a+S.checks[k].length, 0);
+  const items = allItems().length || 1;
+  const habitsSpend = S.habits.reduce((a,h)=>a+h.logs.reduce((x,l)=>x+l.amount,0), 0);
+  const repaid = S.debts.reduce((a,d)=>a+d.paid, 0);
+  const hours = S.shifts.reduce((a,s)=>a+(s.end-s.start)/3600000, 0);
+  const gross = S.shifts.reduce((a,s)=>a+s.gross+s.tips, 0);
+  // most consistent weekday: avg ticks on days that have any record
+  const dowN = Array(7).fill(0), dowD = Array(7).fill(0);
+  for(const k of days){ const d = new Date(k+"T12:00:00").getDay(); dowD[d]++; dowN[d]+=S.checks[k].length; }
+  const DOW = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+  let best = null;
+  for(let i=0;i<7;i++) if(dowD[i]>=2) { const avg = dowN[i]/dowD[i]; if(!best || avg>best.avg) best={d:DOW[i], avg}; }
+  return {days:days.length, ticks, avgPerDay: days.length? ticks/days.length : 0, habitsSpend, repaid, hours, gross, best};
+}
+
 let tab = "now";
 let now = Date.now();
-setInterval(()=>{ now = Date.now(); if(S.shiftStart && (tab==="now"||tab==="shifts")) render(); }, 1000);
+let renderedDay = todayKey();
+setInterval(()=>{
+  now = Date.now();
+  const k = todayKey();
+  if(k !== renderedDay){ renderedDay = k; calMonth = new Date(); calMonth.setDate(1); render(); return; }
+  if(S.shiftStart && (tab==="now"||tab==="shifts")) render();
+}, 1000);
+document.addEventListener("visibilitychange", ()=>{ if(!document.hidden){ renderedDay = todayKey(); render(); } });
 
 // ---------- header ----------
 function renderHeader(){
@@ -569,6 +672,28 @@ function viewMe(){
       <div class="hint">From ${S.shifts.length} logged shifts. Net after ${money(COST_PER_MILE)}/mile and ${money(INS_PER_HOUR)}/hr running costs.</div>
     </div>`;
   }
+
+  const p = profile();
+  html += `<h1 style="font-size:17px;margin-top:20px">Profile</h1>
+  <div class="card">
+    <div class="row">
+      <div class="stat"><span>DAYS TRACKED</span><b>${p.days}</b></div>
+      <div class="stat"><span>TICKS</span><b>${p.ticks}</b></div>
+      <div class="stat"><span>AVG/DAY</span><b>${p.avgPerDay.toFixed(1)}</b></div>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <div class="stat"><span>HOURS WORKED</span><b>${p.hours.toFixed(0)}</b></div>
+      <div class="stat"><span>EARNED</span><b>${money(p.gross)}</b></div>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <div class="stat"><span>ON WEED+TOBACCO</span><b>${money(p.habitsSpend)}</b></div>
+      <div class="stat"><span>DEBT REPAID</span><b>${money(p.repaid)}</b></div>
+    </div>
+    ${p.best ? `<div class="dim" style="margin-top:12px">Most consistent day so far: <b style="color:var(--acc)">${p.best.d}</b> — ${p.best.avg.toFixed(1)} ticks on average</div>` : `<div class="dim" style="margin-top:12px">Track a few more days and patterns show up here.</div>`}
+    <div class="hint">Built from your own ticks, shifts, habits and payments — stored on this phone only.</div>
+  </div>
+  <h1 style="font-size:17px;margin-top:20px">History</h1>
+  ${viewCalendar()}`;
 
   html += `<h1 style="font-size:17px;margin-top:20px">What it costs</h1>`;
   for(const h of S.habits){
