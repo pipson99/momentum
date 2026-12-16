@@ -1,0 +1,678 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
+<meta name="theme-color" content="#0E1116">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Momentum">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>Momentum</title>
+<style>
+  :root{
+    --bg:#0E1116; --card:#171C25; --line:#232A36; --txt:#EDEFF3;
+    --dim:#8A93A3; --acc:#6FE36F; --warn:#FF6B5B;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--txt);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;
+    font-size:16px; line-height:1.35;}
+  body{padding-bottom:calc(78px + env(safe-area-inset-bottom));}
+  header{position:sticky; top:0; z-index:5; background:rgba(14,17,22,.92);
+    backdrop-filter:blur(10px); padding:calc(14px + env(safe-area-inset-top)) 20px 10px;}
+  .lvlrow{display:flex; align-items:baseline; gap:10px;}
+  .lvl{color:var(--acc); font-weight:800; font-size:20px; letter-spacing:.5px;}
+  .xp{color:var(--dim); font-size:13px;}
+  .bar{height:8px; background:var(--line); border-radius:4px; margin-top:7px; overflow:hidden;}
+  .bar > i{display:block; height:100%; background:var(--acc); border-radius:4px; transition:width .3s;}
+  main{padding:6px 16px 20px; max-width:560px; margin:0 auto;}
+  h1{font-size:22px; font-weight:800; margin:18px 0 4px;}
+  .sub{color:var(--dim); font-size:13px; margin-bottom:12px;}
+  .card{background:var(--card); border-radius:18px; padding:16px; margin:8px 0;}
+  .tag{font-size:11px; font-weight:800; letter-spacing:1.2px; color:var(--dim);}
+  .tag.acc{color:var(--acc);} .tag.warn{color:var(--warn);}
+  .big{font-size:30px; font-weight:800; margin:6px 0 2px;}
+  .huge{font-size:46px; font-weight:800; letter-spacing:1px; margin:6px 0; font-variant-numeric:tabular-nums;}
+  .dim{color:var(--dim); font-size:13px;}
+  .row{display:flex; justify-content:space-between; align-items:center; gap:10px;}
+  .row.end{align-items:flex-end;}
+  button{font:inherit; border:0; border-radius:14px; padding:14px 18px; font-weight:700;
+    cursor:pointer; background:var(--line); color:var(--txt);}
+  button.primary{background:var(--acc); color:#07110A;}
+  button.ghost{background:transparent; color:var(--dim); font-weight:600; padding:10px 6px;}
+  button.wide{width:100%; display:block; margin-top:12px;}
+  button.tall{min-height:54px; font-size:17px;}
+  button:active{transform:scale(.985);}
+  .chip{padding:9px 14px; border-radius:12px; font-size:14px;}
+  .strike{color:var(--acc); background:transparent;}
+  nav{position:fixed; left:0; right:0; bottom:0; display:flex; background:rgba(23,28,37,.96);
+    backdrop-filter:blur(14px); border-top:1px solid var(--line);
+    padding-bottom:env(safe-area-inset-bottom); z-index:10;}
+  nav button{flex:1; background:transparent; color:var(--dim); font-size:11px; font-weight:700;
+    letter-spacing:.8px; padding:12px 0 14px; border-radius:0;}
+  nav button.on{color:var(--acc);}
+  nav button span{display:block; font-size:17px; margin-bottom:2px; letter-spacing:0;}
+  .modal-wrap{position:fixed; inset:0; background:rgba(0,0,0,.65); display:flex;
+    align-items:flex-end; justify-content:center; z-index:50; padding:0;}
+  .modal{background:var(--card); width:100%; max-width:560px; border-radius:22px 22px 0 0;
+    padding:22px 20px calc(22px + env(safe-area-inset-bottom));}
+  .modal h2{margin:0 0 14px; font-size:19px;}
+  label{display:block; font-size:12px; color:var(--dim); margin:12px 0 5px; letter-spacing:.4px;}
+  input{width:100%; background:#0E1116; border:1px solid var(--line); color:var(--txt);
+    border-radius:12px; padding:14px; font-size:17px;}
+  input:focus{outline:none; border-color:var(--acc);}
+  .hint{font-size:11px; color:var(--dim); margin-top:8px;}
+  .progress{height:7px; background:var(--line); border-radius:4px; overflow:hidden; margin:8px 0 4px;}
+  .progress > i{display:block; height:100%; background:var(--acc);}
+  .progress.over > i{background:var(--warn);}
+  .stat{flex:1;} .stat b{display:block; font-size:19px; font-weight:800;}
+  .stat span{font-size:10px; color:var(--dim); letter-spacing:.8px;}
+  .item{display:flex; align-items:center; gap:12px; padding:13px 0; border-bottom:1px solid var(--line);}
+  .item:last-child{border-bottom:0;}
+  .item .name{flex:1; font-size:16px;}
+  .item.done .name{color:var(--dim); text-decoration:line-through;}
+  .tick{width:30px; height:30px; border-radius:50%; border:2px solid var(--line);
+    display:flex; align-items:center; justify-content:center; font-size:16px; color:transparent;
+    flex:0 0 auto; background:transparent; padding:0;}
+  .item.done .tick{background:var(--acc); border-color:var(--acc); color:#07110A;}
+  .item .del{background:transparent; color:var(--dim); padding:6px 8px; font-size:15px;}
+  .blockhead{display:flex; justify-content:space-between; align-items:baseline; margin-top:10px;}
+  .blockhead .t{font-size:11px; font-weight:800; letter-spacing:1.2px; color:var(--dim);}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="lvlrow"><div class="lvl" id="lvl">LVL 1</div><div class="xp" id="xp">0 XP</div></div>
+  <div class="bar"><i id="xpbar" style="width:0%"></i></div>
+</header>
+
+<main id="main"></main>
+
+<nav>
+  <button data-tab="now" class="on"><span>◎</span>NOW</button>
+  <button data-tab="day"><span>☰</span>DAY</button>
+  <button data-tab="shifts"><span>⏱</span>SHIFTS</button>
+  <button data-tab="money"><span>£</span>MONEY</button>
+  <button data-tab="me"><span>◆</span>ME</button>
+</nav>
+
+<div id="modal"></div>
+
+<script src="seed.js"></script>
+<script>
+"use strict";
+const KEY = "momentum.v1";
+
+const COST_PER_MILE = 0.1052;   // from the spreadsheet: 10.52p a mile
+const INS_PER_HOUR  = 1.93;     // insurance + wear, per hour worked
+
+// 0 = Sunday .. 6 = Saturday, minutes since midnight
+const PLAN = {
+  1:[[600,870],[1080,1320]],
+  2:[[600,870],[1080,1320]],
+  3:[[600,870],[1080,1320]],
+  4:[[600,870],[1080,1320]],
+  5:[[600,870],[1080,1320]],
+  6:[[840,1440]],
+  0:[[720,1320]]
+};
+
+const DEFAULTS = {
+  xp: 0,
+  shiftStart: null,
+  shifts: [],
+  obligations: [
+    {id:1, name:"Loan",              amount:226.00, dueDay:1},
+    {id:2, name:"Car (Audi)",        amount:287.02, dueDay:9},
+    {id:3, name:"Insurance (Audi)",  amount:159.05, dueDay:19},
+    {id:4, name:"Insurance (Citroen)",amount:76.41, dueDay:19},
+    {id:5, name:"Zego (Citroen)",    amount:28.00,  dueDay:1},
+    {id:6, name:"Phone",             amount:86.40,  dueDay:16},
+    {id:7, name:"Internet",          amount:49.00,  dueDay:1},
+    {id:8, name:"YouTube Premium",   amount:13.00,  dueDay:13},
+    {id:9, name:"Monzo Flex",        amount:300.00, dueDay:1}
+  ],
+  debts: [
+    {id:101, name:"Sister",             total:4000, paid:0},
+    {id:102, name:"Monzo Flex arrears", total:1000, paid:0},
+    {id:103, name:"I Cornea",           total:150,  paid:0},
+    {id:104, name:"Vlad P.",            total:100,  paid:0}
+  ],
+  habits: [
+    {id:201, name:"Weed",    cost:25, perDays:2.5, target:300, logs:[]},
+    {id:202, name:"Tobacco", cost:25, perDays:5.5, target:140, logs:[]}
+  ],
+  routines: [
+    {id:1, block:"Morning", items:[
+      {id:11, name:"Brush teeth"},
+      {id:12, name:"Shower"},
+      {id:13, name:"Get dressed"},
+      {id:14, name:"Glass of water"},
+      {id:15, name:"Eat something"}
+    ]},
+    {id:2, block:"Afternoon", items:[
+      {id:21, name:"Go outside (10 minutes)"},
+      {id:22, name:"Take the dog out"},
+      {id:23, name:"Tidy one thing"}
+    ]},
+    {id:3, block:"Evening", items:[
+      {id:31, name:"Brush teeth"},
+      {id:32, name:"Shower"},
+      {id:33, name:"Plan tomorrow's shift"},
+      {id:34, name:"Phone away by 23:00"}
+    ]},
+    {id:4, block:"Night", items:[]}
+  ],
+  checks: {},
+  seeded: false
+};
+
+let S = load();
+
+function load(){
+  const base = JSON.parse(JSON.stringify(DEFAULTS));
+  let merged = base;
+  try{
+    const raw = localStorage.getItem(KEY);
+    if(raw) merged = Object.assign(base, JSON.parse(raw));
+  }catch(e){ merged = base; }
+  if(!merged.routines) merged.routines = JSON.parse(JSON.stringify(DEFAULTS.routines));
+  if(!merged.checks) merged.checks = {};
+  if(!merged.seeded && window.MOMENTUM_SEED && Array.isArray(window.MOMENTUM_SEED)){
+    merged.shifts = window.MOMENTUM_SEED.map((r,i)=>({id: i+1, start:r[0], end:r[1], miles:r[2], gross:r[3], tips:0, net:r[4]}));
+    merged.seeded = true;
+  }
+  return merged;
+}
+function save(){ localStorage.setItem(KEY, JSON.stringify(S)); }
+
+const cycle = () => { const d = new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0"); };
+const money = n => "£" + (Math.round(n*100)/100).toFixed(2);
+const hhmmss = ms => {
+  const s = Math.max(0, Math.floor(ms/1000));
+  return [Math.floor(s/3600), Math.floor(s%3600/60), s%60].map(v=>String(v).padStart(2,"0")).join(":");
+};
+const fmtDate = ts => new Date(ts).toLocaleDateString("en-GB",{weekday:"short", day:"numeric", month:"short"})+", "+
+  new Date(ts).toLocaleTimeString("en-GB",{hour:"2-digit", minute:"2-digit"});
+
+const paid   = o => o.paidCycle === cycle();
+const isPaid = o => !!o.paidCycle && o.paidCycle === cycle();
+
+function xpToLevel(xp){
+  let lvl=1, need=100, acc=0;
+  while(xp >= acc+need){ acc+=need; lvl++; need=100*lvl; }
+  return {lvl, have:xp-acc, need};
+}
+function addXp(n){ S.xp += n; }
+
+function avgPerHour(){
+  const s = S.shifts;
+  if(!s.length) return 0;
+  const h = s.reduce((a,x)=>a+(x.end-x.start)/3600000, 0);
+  return h > 0 ? s.reduce((a,x)=>a+x.gross+x.tips, 0)/h : 0;
+}
+function perHour(x){
+  const h = (x.end - x.start)/3600000;
+  return h > 0.008 ? (x.gross + x.tips)/h : 0;
+}
+function shiftNet(x){
+  if(typeof x.net === "number") return x.net;
+  const h = (x.end - x.start)/3600000;
+  return (x.gross + x.tips) - (x.miles*COST_PER_MILE + h*INS_PER_HOUR);
+}
+function netPerHour(x){
+  const h = (x.end - x.start)/3600000;
+  return h > 0.008 ? shiftNet(x)/h : 0;
+}
+function avgNetPerHour(){
+  const s = S.shifts;
+  if(!s.length) return 0;
+  const h = s.reduce((a,x)=>a+(x.end-x.start)/3600000, 0);
+  return h > 0 ? s.reduce((a,x)=>a+shiftNet(x), 0)/h : 0;
+}
+function fmtMin(m){ return String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0"); }
+function todayPlan(){ return PLAN[new Date().getDay()] || []; }
+function planHours(){ return todayPlan().reduce((a,[f,t])=>a+(t-f),0)/60; }
+function nowMinutes(){ const d = new Date(); return d.getHours()*60 + d.getMinutes(); }
+function inPlanWindow(){ const n = nowMinutes(); return todayPlan().some(([f,t])=> n>=f && n<t); }
+function monthSpend(h){
+  const d = new Date();
+  const start = new Date(d.getFullYear(), d.getMonth(), 1).getTime();
+  return h.logs.filter(l=>l.ts>=start).reduce((a,l)=>a+l.amount,0);
+}
+
+// ---------- routine (daily checklist) ----------
+const BLOCKS = ["Morning", "Afternoon", "Evening", "Night"];
+const todayKey = () => { const d = new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); };
+function dayStart(){ const d = new Date(); d.setHours(0,0,0,0); return d.getTime(); }
+function checkedToday(){
+  const k = todayKey();
+  if(!Array.isArray(S.checks[k])) S.checks[k] = [];
+  return S.checks[k];
+}
+function isDone(id){ return checkedToday().includes(id); }
+function allItems(){
+  const out = [];
+  for(const r of S.routines) for(const it of r.items) out.push(it);
+  return out;
+}
+function toggleItem(id){
+  const list = checkedToday();
+  const i = list.indexOf(id);
+  if(i >= 0) list.splice(i,1);
+  else { list.push(id); addXp(5); }
+  save(); render();
+}
+function addItem(block, name){
+  let r = S.routines.find(x=>x.block===block);
+  if(!r){ r = {id:Date.now(), block, items:[]}; S.routines.push(r); }
+  r.items.push({id: Date.now(), name});
+  save(); render();
+}
+function deleteItem(id){
+  for(const r of S.routines){
+    const i = r.items.findIndex(x=>x.id===id);
+    if(i >= 0) r.items.splice(i,1);
+  }
+  const list = checkedToday(); const j = list.indexOf(id);
+  if(j >= 0) list.splice(j,1);
+  save(); render();
+}
+function currentBlock(){
+  const h = new Date().getHours();
+  if(h < 12) return "Morning";
+  if(h < 17) return "Afternoon";
+  if(h < 22) return "Evening";
+  return "Night";
+}
+/** The single next thing: first unchecked item in the current block, then other blocks. */
+function nextRoutineItem(){
+  const cur = currentBlock();
+  const order = [cur].concat(BLOCKS.filter(b=>b!==cur));
+  for(const b of order){
+    const r = S.routines.find(x=>x.block===b);
+    if(!r) continue;
+    for(const it of r.items) if(!isDone(it.id)) return Object.assign({block:b}, it);
+  }
+  return null;
+}
+function routineDoneToday(){ return allItems().filter(i=>isDone(i.id)).length; }
+function escapeHtml(s){ return String(s).replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function escapeJs(s){ return String(s).replace(/\\/g,"\\\\").replace(/'/g,"\\'"); }
+
+let tab = "now";
+let now = Date.now();
+setInterval(()=>{ now = Date.now(); if(S.shiftStart && (tab==="now"||tab==="shifts")) render(); }, 1000);
+
+// ---------- header ----------
+function renderHeader(){
+  const {lvl, have, need} = xpToLevel(S.xp);
+  document.getElementById("lvl").textContent = "LVL " + lvl;
+  document.getElementById("xp").textContent = S.xp + " XP  ·  " + (need-have) + " to next";
+  document.getElementById("xpbar").style.width = Math.min(100, have/need*100) + "%";
+}
+
+// ---------- views ----------
+function render(){
+  renderHeader();
+  const m = document.getElementById("main");
+  if(tab === "now") m.innerHTML = viewNow();
+  else if(tab === "day") m.innerHTML = viewDay();
+  else if(tab === "shifts") m.innerHTML = viewShifts();
+  else if(tab === "money") m.innerHTML = viewMoney();
+  else m.innerHTML = viewMe();
+  document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on", b.dataset.tab===tab));
+}
+
+function viewNow(){
+  let html = "";
+  if(S.shiftStart){
+    const avg = avgPerHour();
+    const hrs = (now - S.shiftStart)/3600000;
+    html += `<div class="card">
+      <div class="tag acc">ON THE CLOCK</div>
+      <div class="huge">${hhmmss(now - S.shiftStart)}</div>
+      ${avg>0 ? `<div class="dim">~${money(avg*hrs)} at your ${money(avg)}/hr average</div>` : `<div class="dim">Your first shift sets your hourly rate.</div>`}
+      <button class="primary wide tall" onclick="stopTimer()">STOP TIMER</button>
+      <div class="hint">Then put the numbers in SHIFTS.</div>
+    </div>`;
+  } else {
+    const today = new Date().getDate();
+    const open = S.obligations.filter(o=>!isPaid(o));
+    const late = open.filter(o=>o.dueDay <= today).sort((a,b)=>a.dueDay-b.dueDay);
+    const soon = open.filter(o=>o.dueDay > today).sort((a,b)=>a.dueDay-b.dueDay);
+    const nextItem = nextRoutineItem();
+
+    if(nextItem){
+      // the day-to-day stuff comes first: it is the thing that is easiest to skip
+      html += `<div class="card">
+        <div class="tag acc">NEXT · ${nextItem.block.toUpperCase()}</div>
+        <div class="big">${escapeHtml(nextItem.name)}</div>
+        <button class="primary wide tall" onclick="toggleItem(${nextItem.id})">DONE  +5 XP</button>
+        <button class="ghost wide" onclick="tab='day'; render()">see the whole day</button>
+      </div>`;
+    } else if(late.length){
+      const o = late[late.length-1];
+      html += `<div class="card">
+        <div class="tag warn">ROUTINE DONE — NOW A BILL</div>
+        <div class="big">${o.name}</div>
+        <div class="dim">${money(o.amount)} — was due the ${o.dueDay}</div>
+        <button class="primary wide tall" onclick="markPaid(${o.id})">PAID  +25 XP</button>
+        <button class="ghost wide" onclick="startTimer()">not yet — start a shift instead</button>
+      </div>`;
+    } else if(soon.length){
+      const o = soon[0];
+      const d = o.dueDay - today;
+      html += `<div class="card">
+        <div class="tag acc">ROUTINE DONE — UP NEXT</div>
+        <div class="big">${o.name}</div>
+        <div class="dim">${money(o.amount)} — in ${d} day${d===1?"":"s"}</div>
+        <button class="primary wide tall" onclick="startTimer()">START SHIFT</button>
+        <button class="ghost wide" onclick="markPaid(${o.id})">already paid  +25 XP</button>
+      </div>`;
+    } else {
+      html += `<div class="card">
+        <div class="tag acc">EVERYTHING DONE</div>
+        <div class="big">Day is in the green.</div>
+        <button class="primary wide tall" onclick="startTimer()">START SHIFT</button>
+      </div>`;
+    }
+  }
+
+  const items = allItems();
+  const doneN = routineDoneToday();
+  const todayShifts = S.shifts.filter(s=>s.end >= dayStart());
+  const left = S.obligations.filter(o=>!isPaid(o)).reduce((a,o)=>a+o.amount,0);
+  html += `<div class="card">
+    <div class="row"><div class="tag">TODAY</div><div class="dim">${doneN}/${items.length}</div></div>
+    <div class="progress"><i style="width:${items.length?doneN/items.length*100:0}%"></i></div>
+    <div class="dim" style="margin-top:8px">${todayShifts.length} shift${todayShifts.length===1?"":"s"} · ${money(todayShifts.reduce((a,s)=>a+s.gross+s.tips,0))} earned · ${money(left)} of bills open</div>
+  </div>`;
+
+  const plan = todayPlan();
+  if(plan.length){
+    const ph = planHours();
+    const loggedH = todayShifts.reduce((a,s)=>a+(s.end-s.start)/3600000,0);
+    const open = inPlanWindow();
+    html += `<div class="card">
+      <div class="row"><div class="tag">PLAN TODAY</div><div class="dim">${ph.toFixed(1)} h planned</div></div>
+      <div class="big" style="font-size:24px">${plan.map(([f,t])=>fmtMin(f)+"–"+fmtMin(t)).join(" · ")}</div>
+      <div class="progress"><i style="width:${Math.min(100, ph?loggedH/ph*100:0)}%"></i></div>
+      <div class="dim">${loggedH ? loggedH.toFixed(1)+"h logged so far" : (open ? "the window is open — go online" : "not started yet")} · worth about ${money(ph*avgPerHour())} at your average</div>
+      ${(!S.shiftStart && open) ? `<button class="primary wide tall" onclick="startTimer()">START SHIFT NOW</button>` : ""}
+    </div>`;
+  }
+
+  const owed = S.debts.reduce((a,d)=>a+Math.max(0,d.total-d.paid),0);
+  const avg = avgPerHour();
+  html += `<div class="card">
+    <div class="tag">DEBT</div>
+    <div class="big">${money(owed)} left to repay</div>
+    <div class="dim">${avg>0 ? "That is about " + Math.round(owed/avg) + " hours of driving." : "Log shifts to see it in hours."}</div>
+  </div>`;
+  return html;
+}
+
+// ---------- DAY (the routine list) ----------
+function viewDay(){
+  const total = allItems().length;
+  const doneN = routineDoneToday();
+  let html = `<h1>Today</h1>
+    <div class="sub">${doneN} of ${total} done · tap a circle to tick it. Nothing resets, nothing punishes.</div>
+    <div class="card">
+      <div class="progress"><i style="width:${total?doneN/total*100:0}%"></i></div>
+      <div class="hint">Every tick is 5 XP. A missed item is just an unticked box — it does not erase yesterday.</div>
+    </div>`;
+
+  for(const b of BLOCKS){
+    let r = S.routines.find(x=>x.block===b);
+    if(!r){ r = {id:0, block:b, items:[]}; }
+    const done = r.items.filter(i=>isDone(i.id)).length;
+    html += `<div class="blockhead"><div class="t">${b.toUpperCase()}</div>
+      <div class="dim">${done}/${r.items.length}</div></div>`;
+    html += `<div class="card">`;
+    if(!r.items.length) html += `<div class="dim">Nothing here yet.</div>`;
+    for(const it of r.items){
+      const d = isDone(it.id);
+      html += `<div class="item ${d?'done':''}">
+        <button class="tick" onclick="toggleItem(${it.id})">✓</button>
+        <div class="name" onclick="toggleItem(${it.id})">${escapeHtml(it.name)}</div>
+        <button class="del" onclick="confirmDelete(${it.id}, '${escapeJs(it.name)}')">✕</button>
+      </div>`;
+    }
+    html += `<button class="ghost wide" onclick="openAdd('${b}')">+ add to ${b.toLowerCase()}</button></div>`;
+  }
+  return html;
+}
+
+function openAdd(block){
+  modal(`<h2>Add to ${block}</h2>
+    <label>What do you want to do?</label>
+    <input id="f-name" placeholder="e.g. Brush teeth">
+    <div class="hint">Small enough to do on a bad day. You can add as many as you like.</div>
+    <button class="primary wide tall" onclick="saveAdd('${block}')">SAVE  +5 XP</button>
+    <button class="ghost wide" onclick="closeModal()">cancel</button>`);
+  setTimeout(()=>{ const e=document.getElementById("f-name"); if(e) e.focus(); }, 80);
+}
+function saveAdd(block){
+  const v = (document.getElementById("f-name").value||"").trim();
+  if(v){ addItem(block, v); addXp(5); save(); }
+  closeModal(); render();
+}
+function confirmDelete(id, name){
+  modal(`<h2>Remove "${escapeHtml(name)}"?</h2>
+    <div class="dim">It disappears from your routine. XP already earned stays.</div>
+    <button class="primary wide tall" onclick="doDelete(${id})">REMOVE</button>
+    <button class="ghost wide" onclick="closeModal()">keep it</button>`);
+}
+function doDelete(id){ deleteItem(id); closeModal(); render(); }
+
+function viewShifts(){
+  let html = `<h1>Shifts</h1>`;
+  const avg = avgPerHour();
+  html += `<div class="sub">${S.shifts.length ? "avg " + money(avg) + "/hr over " + S.shifts.length + " shift" + (S.shifts.length===1?"":"s") : "No shifts logged yet"}</div>`;
+
+  if(S.shiftStart){
+    html += `<div class="card">
+      <div class="tag acc">RUNNING</div>
+      <div class="huge">${hhmmss(now - S.shiftStart)}</div>
+      <button class="primary wide tall" onclick="stopTimer()">END SHIFT &amp; LOG</button>
+      <button class="ghost wide" onclick="cancelTimer()">cancel timer</button>
+    </div>`;
+  } else {
+    html += `<button class="primary wide tall" onclick="startTimer()">START SHIFT (go online)</button>`;
+  }
+
+  for(const s of [...S.shifts].sort((a,b)=>b.end-a.end)){
+    const h = (s.end - s.start)/3600000;
+    html += `<div class="card">
+      <div class="row"><span class="dim">${fmtDate(s.start)}</span><span class="dim">${h.toFixed(2)} h</span></div>
+      <div class="row end" style="margin-top:4px">
+        <span class="big" style="margin:0">${money(s.gross+s.tips)}</span>
+        <span style="color:var(--acc); font-weight:800">${money(perHour(s))}/hr</span>
+      </div>
+      <div class="dim">${s.miles.toFixed(1)} mi · incl. ${money(s.tips)} tips · net ${money(netPerHour(s))}/hr</div>
+    </div>`;
+  }
+  return html;
+}
+
+function viewMoney(){
+  const total = S.obligations.reduce((a,o)=>a+o.amount,0);
+  const done = S.obligations.filter(isPaid).reduce((a,o)=>a+o.amount,0);
+  let html = `<h1>Money</h1><div class="sub">${money(done)} of ${money(total)} fixed bills paid this month</div>`;
+
+  const owed = S.debts.reduce((a,d)=>a+Math.max(0,d.total-d.paid),0);
+  html += `<div class="card"><div class="tag">OWED TO PEOPLE</div>`;
+  for(const d of S.debts){
+    const left = Math.max(0, d.total - d.paid);
+    const pct = d.total>0 ? Math.min(100, d.paid/d.total*100) : 0;
+    html += `<div style="margin-top:12px">
+      <div class="row"><b>${d.name}</b><b style="color:${left===0?"var(--acc)":"var(--warn)"}">${money(left)}</b></div>
+      <div class="progress"><i style="width:${pct}%"></i></div>
+      <button class="ghost" onclick="openDebt(${d.id})" style="padding-left:0">log a payment</button>
+    </div>`;
+  }
+  html += `<div class="progress" style="display:none"></div>
+    <div style="border-top:1px solid var(--line); margin-top:6px; padding-top:10px" class="row">
+      <b>total left to repay</b><b>${money(owed)}</b></div>
+  </div>`;
+
+  for(const o of S.obligations){
+    const p = isPaid(o);
+    html += `<div class="card"><div class="row">
+      <div><b>${o.name}</b><div class="dim">due day ${o.dueDay} · ${money(o.amount)}</div></div>
+      ${p ? `<button class="strike chip" onclick="unmarkPaid(${o.id})">PAID ✓</button>`
+          : `<button class="chip" onclick="markPaid(${o.id})">Mark paid</button>`}
+    </div></div>`;
+  }
+  return html;
+}
+
+function viewMe(){
+  const earned = S.shifts.reduce((a,s)=>a+s.gross+s.tips,0);
+  const hours = S.shifts.reduce((a,s)=>a+(s.end-s.start)/3600000,0);
+  const miles = S.shifts.reduce((a,s)=>a+(s.miles||0),0);
+  let html = `<h1>Me</h1><div class="sub">What the numbers say, no judgement attached.</div>
+  <div class="card"><div class="row">
+    <div class="stat"><span>SHIFTS</span><b>${S.shifts.length}</b></div>
+    <div class="stat"><span>HOURS</span><b>${hours.toFixed(0)}</b></div>
+    <div class="stat"><span>EARNED</span><b>${money(earned)}</b></div>
+  </div>
+  <div class="row" style="margin-top:12px">
+    <div class="stat"><span>GROSS/HR</span><b>${money(avgPerHour())}</b></div>
+    <div class="stat"><span>NET/HR</span><b>${money(avgNetPerHour())}</b></div>
+    <div class="stat"><span>MILES</span><b>${miles.toFixed(0)}</b></div>
+  </div></div>`;
+
+  // where the money comes from: by weekday and by start block
+  const DOW = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+  const dowAgg = {}, blkAgg = {};
+  for(const s of S.shifts){
+    const h = (s.end - s.start)/3600000, g = s.gross + s.tips;
+    const d = DOW[new Date(s.start).getDay()];
+    dowAgg[d] = dowAgg[d] || {h:0, g:0}; dowAgg[d].h += h; dowAgg[d].g += g;
+    const st = new Date(s.start).getHours();
+    const b = st < 10 ? "before 10" : st < 14 ? "10–14" : st < 18 ? "14–18" : st < 22 ? "18–22" : "22+";
+    blkAgg[b] = blkAgg[b] || {h:0, g:0}; blkAgg[b].h += h; blkAgg[b].g += g;
+  }
+  const bestDow = Object.entries(dowAgg).sort((a,b)=>(b[1].g/b[1].h)-(a[1].g/a[1].h))[0];
+  const bestBlk = Object.entries(blkAgg).sort((a,b)=>(b[1].g/b[1].h)-(a[1].g/a[1].h))[0];
+  if(bestDow){
+    html += `<div class="card">
+      <div class="tag">PATTERNS</div>
+      <div class="big" style="font-size:22px">Best day: ${bestDow[0]} — ${money(bestDow[1].g/bestDow[1].h)}/hr</div>
+      <div class="big" style="font-size:22px">Best block: ${bestBlk[0]} — ${money(bestBlk[1].g/bestBlk[1].h)}/hr</div>
+      <div class="hint">From ${S.shifts.length} logged shifts. Net after ${money(COST_PER_MILE)}/mile and ${money(INS_PER_HOUR)}/hr running costs.</div>
+    </div>`;
+  }
+
+  html += `<h1 style="font-size:17px;margin-top:20px">What it costs</h1>`;
+  for(const h of S.habits){
+    const spent = monthSpend(h);
+    const n = h.logs.filter(l=>l.ts >= new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime()).length;
+    const over = spent > h.target;
+    html += `<div class="card">
+      <div class="row"><b>${h.name}</b><b style="color:${over?"var(--warn)":"var(--acc)"}">${money(spent)} this month</b></div>
+      <div class="progress ${over?"over":""}"><i style="width:${Math.min(100,spent/h.target*100)}%"></i></div>
+      <div class="dim">${money(h.cost)} every ~${h.perDays} days · target ${money(h.target)}/mo · ${n} bought</div>
+      <button class="wide" style="margin-top:10px" onclick="logHabit(${h.id})">+1  (${money(h.cost)})</button>
+      <div class="hint">Logging is data, not a streak. Nothing resets.</div>
+    </div>`;
+  }
+  html += `<button class="ghost wide" onclick="exportData()">export data (JSON)</button>`;
+  return html;
+}
+
+// ---------- actions ----------
+function startTimer(){ S.shiftStart = Date.now(); save(); render(); }
+function cancelTimer(){ S.shiftStart = null; save(); render(); }
+function stopTimer(){
+  const t = S.shiftStart || Date.now();
+  openLogShift(t);
+}
+function openLogShift(startTs){
+  S.shiftStart = startTs;
+  modal(`<h2>Shift numbers</h2>
+    <label>Miles</label><input id="f-miles" type="number" inputmode="decimal" placeholder="0">
+    <label>Gross earnings (£)</label><input id="f-gross" type="number" inputmode="decimal" placeholder="0">
+    <label>Tips (£)</label><input id="f-tips" type="number" inputmode="decimal" placeholder="0">
+    <button class="primary wide tall" onclick="saveShift()">SAVE  +15 XP</button>
+    <button class="ghost wide" onclick="closeModal()">back</button>`);
+}
+
+function saveShift(){
+  const miles = parseFloat(document.getElementById("f-miles").value) || 0;
+  const gross = parseFloat(document.getElementById("f-gross").value) || 0;
+  const tips  = parseFloat(document.getElementById("f-tips").value) || 0;
+  const endTs = Date.now();
+  const h = (endTs - S.shiftStart)/3600000;
+  const net = (gross + tips) - (miles*COST_PER_MILE + h*INS_PER_HOUR);
+  S.shifts.push({id:Date.now(), start:S.shiftStart, end:endTs, miles, gross, tips, net});
+  S.shiftStart = null;
+  addXp(15);
+  save(); closeModal(); tab = "shifts"; render();
+}
+
+function markPaid(id){
+  const o = S.obligations.find(x=>x.id===id);
+  if(!o || isPaid(o)) return;
+  o.paidCycle = cycle(); addXp(25); save(); render();
+}
+function unmarkPaid(id){
+  const o = S.obligations.find(x=>x.id===id);
+  if(!o) return; o.paidCycle = null; save(); render();
+}
+
+function openDebt(id){
+  const d = S.debts.find(x=>x.id===id);
+  modal(`<h2>Payment to ${d.name}</h2>
+    <div class="dim">Left: ${money(Math.max(0,d.total-d.paid))}</div>
+    <label>Amount (£)</label><input id="f-amt" type="number" inputmode="decimal" placeholder="0">
+    <button class="primary wide tall" onclick="saveDebt(${id})">SAVE</button>
+    <button class="ghost wide" onclick="closeModal()">cancel</button>`);
+}
+function saveDebt(id){
+  const d = S.debts.find(x=>x.id===id);
+  const a = parseFloat(document.getElementById("f-amt").value) || 0;
+  if(d && a>0){ d.paid = Math.min(d.total, d.paid + a); addXp(Math.max(1, Math.round(a/5))); }
+  save(); closeModal(); render();
+}
+
+function logHabit(id){
+  const h = S.habits.find(x=>x.id===id);
+  if(!h) return;
+  h.logs.push({ts:Date.now(), amount:h.cost});
+  addXp(5); save(); render();
+}
+
+// ---------- modal ----------
+function modal(html){
+  document.getElementById("modal").innerHTML =
+    `<div class="modal-wrap" onclick="if(event.target===this) closeModal()"><div class="modal">${html}</div></div>`;
+}
+function closeModal(){ document.getElementById("modal").innerHTML = ""; }
+
+function exportData(){
+  const blob = new Blob([JSON.stringify(S,null,2)], {type:"application/json"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "momentum-export.json";
+  a.click();
+}
+
+document.querySelectorAll("nav button").forEach(b=>{
+  b.onclick = ()=>{ tab = b.dataset.tab; render(); };
+});
+
+render();
+
+if("serviceWorker" in navigator){
+  window.addEventListener("load", ()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));
+}
+</script>
+</body>
+</html>
