@@ -120,7 +120,7 @@
 <script>
 "use strict";
 const KEY = "momentum.v1";
-const BUILD = "2026-12-17 · v9";   // shown at the bottom of ME so the phone can prove which build it runs
+const BUILD = "2026-12-17 · v10";   // shown at the bottom of ME so the phone can prove which build it runs
 
 // Running costs are editable on the ME tab and live in S.cfg.
 // Fuel is derived from the price of a litre and the car's real mpg, not a fixed pence-per-mile.
@@ -757,7 +757,6 @@ function viewMe(){
       <div class="stat"><span>NET/HR</span><b>${money(mo.netPerHour)}</b></div>
       <div class="stat"><span>MILES</span><b>${mo.miles.toFixed(0)}</b></div>
     </div>
-    ${mo.n ? "" : `<div class="hint">No shifts logged this month yet — the rates show 0 until the first one.</div>`}
   </div>`;
 
   // where the money comes from: by weekday and by start block
@@ -778,7 +777,7 @@ function viewMe(){
       <div class="tag">PATTERNS</div>
       <div class="big" style="font-size:22px">Best day: ${bestDow[0]} — ${money(bestDow[1].g/bestDow[1].h)}/hr</div>
       <div class="big" style="font-size:22px">Best block: ${bestBlk[0]} — ${money(bestBlk[1].g/bestBlk[1].h)}/hr</div>
-      <div class="hint">From ${S.shifts.length} logged shifts. Net after ${money(costPerMile())}/mile fuel (£${S.cfg.petrol.toFixed(2)}/litre ÷ ${S.cfg.mpg} mpg)${S.cfg.insPerHour>0?` and ${money(S.cfg.insPerHour)}/hr worked`:""}.</div>
+      <div class="hint">From ${S.shifts.length} logged shifts. Net after ${money(costPerMile())}/mile fuel${S.cfg.insPerHour>0?` and ${money(S.cfg.insPerHour)}/hr`:""}.</div>
     </div>`;
   }
 
@@ -826,17 +825,14 @@ function viewMe(){
   <h1 style="font-size:17px;margin-top:20px">History</h1>
   ${viewCalendar()}`;
 
-  const monthHours = monthAgg().h;
-  const c1Ins = 76.41;   // Citroën C1 policy — the car that does Uber
   html += `<h1 style="font-size:17px;margin-top:20px">Running costs</h1>
   <div class="card">
     <div class="row"><b>Petrol</b><b>${money(costPerMile())}/mile</b></div>
     <div class="dim">£${S.cfg.petrol.toFixed(2)} per litre ÷ ${S.cfg.mpg} mpg${S.cfg.insPerHour>0?` · + ${money(S.cfg.insPerHour)}/hr worked`:""}</div>
     <label>Petrol £ per litre</label><input id="c-petrol" type="number" inputmode="decimal" value="${S.cfg.petrol}">
-    <label>Citroën C1 mpg (real, from the car or a brim-to-brim)</label><input id="c-mpg" type="number" inputmode="decimal" value="${S.cfg.mpg}">
-    <label>Cost per hour worked (£) — leave 0 for now</label><input id="c-ins" type="number" inputmode="decimal" value="${S.cfg.insPerHour}">
+    <label>Citroën C1 mpg</label><input id="c-mpg" type="number" inputmode="decimal" value="${S.cfg.mpg}">
+    <label>Cost per hour worked (£)</label><input id="c-ins" type="number" inputmode="decimal" value="${S.cfg.insPerHour}">
     <button class="primary wide tall" onclick="saveCfg()">SAVE</button>
-    <div class="hint">Fuel: £${S.cfg.petrol.toFixed(2)} a litre ÷ ${S.cfg.mpg} mpg = ${money(costPerMile())} a mile, taken off every shift. ${S.cfg.insPerHour>0?`Plus ${money(S.cfg.insPerHour)} for each hour you work.`:"Nothing per hour is taken off — Zego is cancelled."}${monthHours>1?` The C1 policy is £${c1Ins.toFixed(2)}/mo; over the ${monthHours.toFixed(0)} h you drove this month that is ${money(c1Ins/monthHours)}/hr, and it is not in the net figure unless you type it above.`:" "}</div>
   </div>
   <h1 style="font-size:17px;margin-top:20px">What it costs</h1>`;
   for(const h of S.habits){
