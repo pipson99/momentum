@@ -1,5 +1,5 @@
 /* Momentum — offline shell. No network calls, no analytics, no remote data. */
-const CACHE = "momentum-v6";
+const CACHE = "momentum-v7";
 const ASSETS = ["./", "index.html", "seed.js", "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", e => {
@@ -20,7 +20,7 @@ self.addEventListener("fetch", e => {
   if (isShell && navigator.onLine) {
     // network-first for the app itself, so updates land on the next open
     e.respondWith(
-      fetch(e.request).then(res => {
+      fetch(e.request, {cache: "no-cache"}).then(res => {
         const copy = res.clone();
         caches.open(CACHE).then(c => c.put("index.html", copy)).catch(() => {});
         return res;

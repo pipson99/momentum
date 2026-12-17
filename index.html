@@ -19,10 +19,9 @@
   html,body{margin:0;padding:0;background:var(--bg);color:var(--txt);
     font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;
     font-size:16px; line-height:1.35;}
-  html,body{height:100%;}
-  /* no document scroll: only <main> scrolls, so the fixed tab bar has nothing to drift with.
-     The bar anchors to the real viewport bottom (this is the geometry iOS actually renders flush). */
-  body{display:flex; flex-direction:column; overflow:hidden; padding:0;}
+  /* unchanged from the original: the document scrolls, the bar is fixed to the visual bottom.
+     No height:100% / overflow:hidden on body — on iOS that shrinks the box and leaves a dead band. */
+  body{padding-bottom:calc(78px + env(safe-area-inset-bottom));}
   header{position:relative; flex:0 0 auto; z-index:5; background:rgba(14,17,22,.92);
     backdrop-filter:blur(10px); padding:calc(14px + env(safe-area-inset-top)) 20px 10px;}
   .lvlrow{display:flex; align-items:baseline; gap:10px;}
@@ -30,8 +29,7 @@
   .xp{color:var(--dim); font-size:13px;}
   .bar{height:8px; background:var(--line); border-radius:4px; margin-top:7px; overflow:hidden;}
   .bar > i{display:block; height:100%; background:var(--acc); border-radius:4px; transition:width .3s;}
-  main{flex:1 1 auto; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain;
-    padding:6px 16px calc(92px + env(safe-area-inset-bottom)); width:100%; max-width:560px; margin:0 auto;}
+  main{padding:6px 16px 20px; width:100%; max-width:560px; margin:0 auto;}
   h1{font-size:22px; font-weight:800; margin:18px 0 4px;}
   .sub{color:var(--dim); font-size:13px; margin-bottom:12px;}
   .card{background:var(--card); border-radius:18px; padding:16px; margin:8px 0;}
@@ -52,6 +50,7 @@
   .chip{padding:9px 14px; border-radius:12px; font-size:14px;}
   .strike{color:var(--acc); background:transparent;}
   nav{position:fixed; left:0; right:0; bottom:0; display:flex;
+    transform:translateZ(0); will-change:transform;   /* own compositing layer: stops iOS repaint lag */
     background:rgba(23,28,37,.96);
     backdrop-filter:blur(14px); border-top:1px solid var(--line);
     padding-bottom:env(safe-area-inset-bottom); z-index:10;}
@@ -120,6 +119,7 @@
 <script>
 "use strict";
 const KEY = "momentum.v1";
+const BUILD = "2026-12-17 · v7";   // shown at the bottom of ME so the phone can prove which build it runs
 
 // Running costs are editable on the ME tab and live in S.cfg.
 // Fuel is derived from the price of a litre and the car's real mpg, not a fixed pence-per-mile.
@@ -488,7 +488,7 @@ function render(){
   else if(tab === "money") m.innerHTML = viewMoney();
   else m.innerHTML = viewMe();
   m.dataset.tab = tab;
-  if(resetScroll) m.scrollTop = 0;
+  if(resetScroll){ m.scrollTop = 0; window.scrollTo(0,0); }
   document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on", b.dataset.tab===tab));
 }
 
@@ -837,7 +837,8 @@ function viewMe(){
       <div class="hint">Logging is data, not a streak. Nothing resets.</div>
     </div>`;
   }
-  html += `<button class="ghost wide" onclick="exportData()">export data (JSON)</button>`;
+  html += `<button class="ghost wide" onclick="exportData()">export data (JSON)</button>
+  <div class="hint">build ${BUILD} · ${location.host || "local"}</div>`;
   return html;
 }
 
