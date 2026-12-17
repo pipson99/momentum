@@ -19,15 +19,18 @@
   html,body{margin:0;padding:0;background:var(--bg);color:var(--txt);
     font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;
     font-size:16px; line-height:1.35;}
-  body{padding-bottom:calc(78px + env(safe-area-inset-bottom));}
-  header{position:sticky; top:0; z-index:5; background:rgba(14,17,22,.92);
+  html,body{height:100%;}
+  body{display:flex; flex-direction:column; overflow:hidden;
+    padding-bottom:0;}
+  header{position:relative; flex:0 0 auto; z-index:5; background:rgba(14,17,22,.92);
     backdrop-filter:blur(10px); padding:calc(14px + env(safe-area-inset-top)) 20px 10px;}
   .lvlrow{display:flex; align-items:baseline; gap:10px;}
   .lvl{color:var(--acc); font-weight:800; font-size:20px; letter-spacing:.5px;}
   .xp{color:var(--dim); font-size:13px;}
   .bar{height:8px; background:var(--line); border-radius:4px; margin-top:7px; overflow:hidden;}
   .bar > i{display:block; height:100%; background:var(--acc); border-radius:4px; transition:width .3s;}
-  main{padding:6px 16px 20px; max-width:560px; margin:0 auto;}
+  main{flex:1 1 auto; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain;
+    padding:6px 16px calc(20px + env(safe-area-inset-bottom)); width:100%; max-width:560px; margin:0 auto;}
   h1{font-size:22px; font-weight:800; margin:18px 0 4px;}
   .sub{color:var(--dim); font-size:13px; margin-bottom:12px;}
   .card{background:var(--card); border-radius:18px; padding:16px; margin:8px 0;}
@@ -47,7 +50,7 @@
   button:active{transform:scale(.985);}
   .chip{padding:9px 14px; border-radius:12px; font-size:14px;}
   .strike{color:var(--acc); background:transparent;}
-  nav{position:fixed; left:0; right:0; bottom:0; display:flex; background:rgba(23,28,37,.96);
+  nav{position:relative; flex:0 0 auto; display:flex; background:rgba(23,28,37,.96);
     backdrop-filter:blur(14px); border-top:1px solid var(--line);
     padding-bottom:env(safe-area-inset-bottom); z-index:10;}
   nav button{flex:1; background:transparent; color:var(--dim); font-size:11px; font-weight:700;
@@ -476,11 +479,14 @@ function renderHeader(){
 function render(){
   renderHeader();
   const m = document.getElementById("main");
+  const resetScroll = m.dataset.tab !== tab;
   if(tab === "now") m.innerHTML = viewNow();
   else if(tab === "day") m.innerHTML = viewDay();
   else if(tab === "shifts") m.innerHTML = viewShifts();
   else if(tab === "money") m.innerHTML = viewMoney();
   else m.innerHTML = viewMe();
+  m.dataset.tab = tab;
+  if(resetScroll) m.scrollTop = 0;
   document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on", b.dataset.tab===tab));
 }
 
