@@ -116,8 +116,12 @@
 "use strict";
 const KEY = "momentum.v1";
 
-const COST_PER_MILE = 0.1052;   // from the spreadsheet: 10.52p a mile
-const INS_PER_HOUR  = 1.93;     // insurance + wear, per hour worked
+// Running costs are editable on the ME tab and live in S.cfg.
+// Fuel is derived from the price of a litre and the car's real mpg, not a fixed pence-per-mile.
+const L_PER_GALLON = 4.54609;
+const DEFAULT_CFG  = {petrol: 1.50, mpg: 45, insPerHour: 0};   // £/litre · mpg · £/hour worked
+const costPerMile = () => { const c = S.cfg; return (c.petrol * L_PER_GALLON) / (c.mpg > 0 ? c.mpg : 45); };
+const insPerHour  = () => (S.cfg.insPerHour || 0);
 
 // 0 = Sunday .. 6 = Saturday, minutes since midnight
 const PLAN = {
@@ -134,6 +138,7 @@ const DEFAULTS = {
   xp: 0,
   shiftStart: null,
   shifts: [],
+  cfg: DEFAULT_CFG,
   obligations: [
     {id:1, name:"Loan",               amount:226.00, dueDay:1},
     {id:2, name:"Car (Audi)",         amount:287.02, dueDay:9},
@@ -193,8 +198,15 @@ function load(){
   if(!merged.routines) merged.routines = JSON.parse(JSON.stringify(DEFAULTS.routines));
   if(!merged.checks) merged.checks = {};
   if(!merged.seeded && window.MOMENTUM_SEED && Array.isArray(window.MOMENTUM_SEED)){
-    merged.shifts = window.MOMENTUM_SEED.map((r,i)=>({id: i+1, start:r[0], end:r[1], miles:r[2], gross:r[3], tips:0, net:r[4]}));
+    merged.shifts = window.MOMENTUM_SEED.map((r,i)=>({id: i+1, start:r[0], end:r[1], miles:r[2], gross:r[3], tips:0, promos:0, net:r[4]}));
     merged.seeded = true;
+  }
+  if(!merged.cfg) merged.cfg = {};
+  for(const k of ["petrol","mpg","insPerHour"]) if(typeof merged.cfg[k] !== "number") merged.cfg[k] = DEFAULT_CFG[k];
+  if(!merged.costModelV2){
+    // petrol modelled as £/litre ÷ mpg, Zego pay-as-you-go (£1.9x/hr) cancelled: recompute every stored net
+    for(const s of (merged.shifts||[])){ if(typeof s.promos !== "number") s.promos = 0; delete s.net; }
+    merged.costModelV2 = true;
   }
   if(!merged.dueDaysFixed){
     // real direct-debit dates, read off the 2026 statements
@@ -231,20 +243,21 @@ function xpToLevel(xp){
 }
 function addXp(n){ S.xp += n; }
 
+const earn = x => x.gross + (x.tips||0) + (x.promos||0);
+
 function avgPerHour(){
   const s = S.shifts;
   if(!s.length) return 0;
   const h = s.reduce((a,x)=>a+(x.end-x.start)/3600000, 0);
-  return h > 0 ? s.reduce((a,x)=>a+x.gross+x.tips, 0)/h : 0;
+  return h > 0 ? s.reduce((a,x)=>a+earn(x), 0)/h : 0;
 }
 function perHour(x){
   const h = (x.end - x.start)/3600000;
-  return h > 0.008 ? (x.gross + x.tips)/h : 0;
+  return h > 0.008 ? earn(x)/h : 0;
 }
 function shiftNet(x){
-  if(typeof x.net === "number") return x.net;
   const h = (x.end - x.start)/3600000;
-  return (x.gross + x.tips) - (x.miles*COST_PER_MILE + h*INS_PER_HOUR);
+  return earn(x) - (x.miles*costPerMile() + h*insPerHour());
 }
 function netPerHour(x){
   const h = (x.end - x.start)/3600000;
@@ -255,6 +268,40 @@ function avgNetPerHour(){
   if(!s.length) return 0;
   const h = s.reduce((a,x)=>a+(x.end-x.start)/3600000, 0);
   return h > 0 ? s.reduce((a,x)=>a+shiftNet(x), 0)/h : 0;
+}
+
+// ---------- period filters (week / month) ----------
+function weekStartMs(){
+  const d = new Date(); d.setHours(0,0,0,0);
+  const offset = (d.getDay() + 6) % 7;          // Monday-first
+  d.setDate(d.getDate() - offset);
+  return d.getTime();
+}
+function monthStartMs(ts){
+  const d = new Date(ts === undefined ? Date.now() : ts);
+  return new Date(d.getFullYear(), d.getMonth(), 1).getTime();
+}
+function agg(list){
+  const h = list.reduce((a,x)=>a+(x.end-x.start)/3600000, 0);
+  const g = list.reduce((a,x)=>a+earn(x), 0);
+  const n = list.reduce((a,x)=>a+shiftNet(x), 0);
+  const mi = list.reduce((a,x)=>a+(x.miles||0), 0);
+  return {n: list.length, h, g, net: n, miles: mi, grossPerHour: h>0?g/h:0, netPerHour: h>0?n/h:0};
+}
+function monthAgg(ts){
+  const d = new Date(ts === undefined ? Date.now() : ts);
+  const start = new Date(d.getFullYear(), d.getMonth(), 1).getTime();
+  const end = new Date(d.getFullYear(), d.getMonth()+1, 1).getTime();
+  return agg(S.shifts.filter(s => s.start >= start && s.start < end));
+}
+/** Rate to quote for "what am I making": this month if there is one, else all-time. */
+function rateNow(){
+  const m = monthAgg();
+  return m.h > 0 ? m.grossPerHour : avgPerHour();
+}
+function rateLabel(){
+  const m = monthAgg();
+  return m.h > 0 ? "this month" : "all time";
 }
 function fmtMin(m){ return String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0"); }
 function todayPlan(){ return PLAN[new Date().getDay()] || []; }
@@ -333,7 +380,7 @@ function dayStats(key){
   const done = (S.checks[key]||[]).length;
   const sh = S.shifts.filter(s=>dayKeyOf(new Date(s.start)) === key);
   const hours = sh.reduce((a,s)=>a+(s.end-s.start)/3600000, 0);
-  const gross = sh.reduce((a,s)=>a+s.gross+s.tips, 0);
+  const gross = sh.reduce((a,s)=>a+earn(s), 0);
   let spend = 0;
   for(const h of S.habits) for(const l of h.logs) if(dayKeyOf(new Date(l.ts))===key) spend += l.amount;
   return {done, shifts:sh.length, hours, gross, spend};
@@ -384,7 +431,7 @@ function openDay(key){
   if(doneIds.length){
     html += `<div style="margin-top:12px">` + items.filter(i=>doneIds.includes(i.id)).map(i=>`<div class="item done"><span class="tick">✓</span><div class="name">${escapeHtml(i.name)}</div></div>`).join("") + `</div>`;
   } else html += `<div class="dim" style="margin-top:12px">Nothing ticked.</div>`;
-  if(sh.length) html += `<div class="dim" style="margin-top:12px">${sh.map(s=>`${money(s.gross+s.tips)} · ${((s.end-s.start)/3600000).toFixed(1)}h · ${money(perHour(s))}/hr`).join("<br>")}</div>`;
+  if(sh.length) html += `<div class="dim" style="margin-top:12px">${sh.map(s=>`${money(earn(s))} · ${((s.end-s.start)/3600000).toFixed(1)}h · ${money(perHour(s))}/hr`).join("<br>")}</div>`;
   html += `<button class="ghost wide" onclick="closeModal()">close</button>`;
   modal(html);
 }
@@ -396,7 +443,7 @@ function profile(){
   const habitsSpend = S.habits.reduce((a,h)=>a+h.logs.reduce((x,l)=>x+l.amount,0), 0);
   const repaid = S.debts.reduce((a,d)=>a+d.paid, 0);
   const hours = S.shifts.reduce((a,s)=>a+(s.end-s.start)/3600000, 0);
-  const gross = S.shifts.reduce((a,s)=>a+s.gross+s.tips, 0);
+  const gross = S.shifts.reduce((a,s)=>a+earn(s), 0);
   // most consistent weekday: avg ticks on days that have any record
   const dowN = Array(7).fill(0), dowD = Array(7).fill(0);
   for(const k of days){ const d = new Date(k+"T12:00:00").getDay(); dowD[d]++; dowN[d]+=S.checks[k].length; }
@@ -440,12 +487,12 @@ function render(){
 function viewNow(){
   let html = "";
   if(S.shiftStart){
-    const avg = avgPerHour();
+    const avg = rateNow();
     const hrs = (now - S.shiftStart)/3600000;
     html += `<div class="card">
       <div class="tag acc">ON THE CLOCK</div>
       <div class="huge">${hhmmss(now - S.shiftStart)}</div>
-      ${avg>0 ? `<div class="dim">~${money(avg*hrs)} at your ${money(avg)}/hr average</div>` : `<div class="dim">Your first shift sets your hourly rate.</div>`}
+      ${avg>0 ? `<div class="dim">~${money(avg*hrs)} at your ${money(avg)}/hr average (${rateLabel()})</div>` : `<div class="dim">Your first shift sets your hourly rate.</div>`}
       <button class="primary wide tall" onclick="stopTimer()">STOP TIMER</button>
       <div class="hint">Then put the numbers in SHIFTS.</div>
     </div>`;
@@ -499,7 +546,7 @@ function viewNow(){
   html += `<div class="card">
     <div class="row"><div class="tag">TODAY</div><div class="dim">${doneN}/${items.length}</div></div>
     <div class="progress"><i style="width:${items.length?doneN/items.length*100:0}%"></i></div>
-    <div class="dim" style="margin-top:8px">${todayShifts.length} shift${todayShifts.length===1?"":"s"} · ${money(todayShifts.reduce((a,s)=>a+s.gross+s.tips,0))} earned · ${money(left)} of bills open</div>
+    <div class="dim" style="margin-top:8px">${todayShifts.length} shift${todayShifts.length===1?"":"s"} · ${money(todayShifts.reduce((a,s)=>a+earn(s),0))} earned · ${money(left)} of bills open</div>
   </div>`;
 
   const plan = todayPlan();
@@ -511,13 +558,13 @@ function viewNow(){
       <div class="row"><div class="tag">PLAN TODAY</div><div class="dim">${ph.toFixed(1)} h planned</div></div>
       <div class="big" style="font-size:24px">${plan.map(([f,t])=>fmtMin(f)+"–"+fmtMin(t)).join(" · ")}</div>
       <div class="progress"><i style="width:${Math.min(100, ph?loggedH/ph*100:0)}%"></i></div>
-      <div class="dim">${loggedH ? loggedH.toFixed(1)+"h logged so far" : (open ? "the window is open — go online" : "not started yet")} · worth about ${money(ph*avgPerHour())} at your average</div>
+      <div class="dim">${loggedH ? loggedH.toFixed(1)+"h logged so far" : (open ? "the window is open — go online" : "not started yet")} · worth about ${money(ph*rateNow())} at your ${money(rateNow())}/hr average</div>
       ${(!S.shiftStart && open) ? `<button class="primary wide tall" onclick="startTimer()">START SHIFT NOW</button>` : ""}
     </div>`;
   }
 
   const owed = S.debts.reduce((a,d)=>a+Math.max(0,d.total-d.paid),0);
-  const avg = avgPerHour();
+  const avg = rateNow();
   html += `<div class="card">
     <div class="tag">DEBT</div>
     <div class="big">${money(owed)} left to repay</div>
@@ -580,10 +627,20 @@ function confirmDelete(id, name){
 }
 function doDelete(id){ deleteItem(id); closeModal(); render(); }
 
+let shiftsExpanded = false;
+
 function viewShifts(){
+  const week = weekStartMs();
+  const all = [...S.shifts].sort((a,b)=>b.end-a.end);
+  const thisWeek = all.filter(s=>s.start >= week);
+  const older = all.length - thisWeek.length;
+  const list = shiftsExpanded ? all : thisWeek;
+  const wk = agg(thisWeek);
+
   let html = `<h1>Shifts</h1>`;
-  const avg = avgPerHour();
-  html += `<div class="sub">${S.shifts.length ? "avg " + money(avg) + "/hr over " + S.shifts.length + " shift" + (S.shifts.length===1?"":"s") : "No shifts logged yet"}</div>`;
+  html += `<div class="sub">${thisWeek.length
+      ? `This week: ${wk.n} shift${wk.n===1?"":"s"} · ${wk.h.toFixed(1)} h · ${money(wk.g)} · ${money(wk.grossPerHour)}/hr · net ${money(wk.netPerHour)}/hr`
+      : (all.length ? "No shifts logged this week yet" : "No shifts logged yet")}</div>`;
 
   if(S.shiftStart){
     html += `<div class="card">
@@ -596,16 +653,23 @@ function viewShifts(){
     html += `<button class="primary wide tall" onclick="startTimer()">START SHIFT (go online)</button>`;
   }
 
-  for(const s of [...S.shifts].sort((a,b)=>b.end-a.end)){
+  for(const s of list){
     const h = (s.end - s.start)/3600000;
+    const extra = [s.promos ? `${money(s.promos)} promo` : "", s.tips ? `${money(s.tips)} tips` : ""].filter(Boolean).join(" · ");
     html += `<div class="card">
       <div class="row"><span class="dim">${fmtDate(s.start)}</span><span class="dim">${h.toFixed(2)} h</span></div>
       <div class="row end" style="margin-top:4px">
-        <span class="big" style="margin:0">${money(s.gross+s.tips)}</span>
+        <span class="big" style="margin:0">${money(earn(s))}</span>
         <span style="color:var(--acc); font-weight:800">${money(perHour(s))}/hr</span>
       </div>
-      <div class="dim">${s.miles.toFixed(1)} mi · incl. ${money(s.tips)} tips · net ${money(netPerHour(s))}/hr</div>
+      <div class="dim">${s.miles.toFixed(1)} mi${extra ? " · incl. " + extra : ""} · net ${money(netPerHour(s))}/hr</div>
     </div>`;
+  }
+
+  if(shiftsExpanded){
+    if(all.length > thisWeek.length) html += `<button class="ghost wide" onclick="shiftsExpanded=false; render()">show this week only</button>`;
+  } else if(older > 0){
+    html += `<button class="ghost wide" onclick="shiftsExpanded=true; render()">see more · ${older} older shift${older===1?"":"s"}</button>`;
   }
   return html;
 }
@@ -644,26 +708,41 @@ function viewMoney(){
 }
 
 function viewMe(){
-  const earned = S.shifts.reduce((a,s)=>a+s.gross+s.tips,0);
+  const earned = S.shifts.reduce((a,s)=>a+earn(s),0);
   const hours = S.shifts.reduce((a,s)=>a+(s.end-s.start)/3600000,0);
   const miles = S.shifts.reduce((a,s)=>a+(s.miles||0),0);
+  const mo = monthAgg();
+  const monthName = new Date().toLocaleDateString("en-GB", {month:"long"});
   let html = `<h1>Me</h1><div class="sub">What the numbers say, no judgement attached.</div>
-  <div class="card"><div class="row">
-    <div class="stat"><span>SHIFTS</span><b>${S.shifts.length}</b></div>
-    <div class="stat"><span>HOURS</span><b>${hours.toFixed(0)}</b></div>
-    <div class="stat"><span>EARNED</span><b>${money(earned)}</b></div>
+  <div class="card">
+    <div class="tag">ALL TIME</div>
+    <div class="row" style="margin-top:8px">
+      <div class="stat"><span>SHIFTS</span><b>${S.shifts.length}</b></div>
+      <div class="stat"><span>HOURS</span><b>${hours.toFixed(0)}</b></div>
+      <div class="stat"><span>EARNED</span><b>${money(earned)}</b></div>
+      <div class="stat"><span>MILES</span><b>${miles.toFixed(0)}</b></div>
+    </div>
   </div>
-  <div class="row" style="margin-top:12px">
-    <div class="stat"><span>GROSS/HR</span><b>${money(avgPerHour())}</b></div>
-    <div class="stat"><span>NET/HR</span><b>${money(avgNetPerHour())}</b></div>
-    <div class="stat"><span>MILES</span><b>${miles.toFixed(0)}</b></div>
-  </div></div>`;
+  <div class="card">
+    <div class="tag acc">${monthName.toUpperCase()}</div>
+    <div class="row" style="margin-top:8px">
+      <div class="stat"><span>SHIFTS</span><b>${mo.n}</b></div>
+      <div class="stat"><span>HOURS</span><b>${mo.h.toFixed(0)}</b></div>
+      <div class="stat"><span>EARNED</span><b>${money(mo.g)}</b></div>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <div class="stat"><span>GROSS/HR</span><b>${money(mo.grossPerHour)}</b></div>
+      <div class="stat"><span>NET/HR</span><b>${money(mo.netPerHour)}</b></div>
+      <div class="stat"><span>MILES</span><b>${mo.miles.toFixed(0)}</b></div>
+    </div>
+    ${mo.n ? "" : `<div class="hint">No shifts logged this month yet — the rates show 0 until the first one.</div>`}
+  </div>`;
 
   // where the money comes from: by weekday and by start block
   const DOW = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
   const dowAgg = {}, blkAgg = {};
   for(const s of S.shifts){
-    const h = (s.end - s.start)/3600000, g = s.gross + s.tips;
+    const h = (s.end - s.start)/3600000, g = earn(s);
     const d = DOW[new Date(s.start).getDay()];
     dowAgg[d] = dowAgg[d] || {h:0, g:0}; dowAgg[d].h += h; dowAgg[d].g += g;
     const st = new Date(s.start).getHours();
@@ -677,8 +756,30 @@ function viewMe(){
       <div class="tag">PATTERNS</div>
       <div class="big" style="font-size:22px">Best day: ${bestDow[0]} — ${money(bestDow[1].g/bestDow[1].h)}/hr</div>
       <div class="big" style="font-size:22px">Best block: ${bestBlk[0]} — ${money(bestBlk[1].g/bestBlk[1].h)}/hr</div>
-      <div class="hint">From ${S.shifts.length} logged shifts. Net after ${money(COST_PER_MILE)}/mile and ${money(INS_PER_HOUR)}/hr running costs.</div>
+      <div class="hint">From ${S.shifts.length} logged shifts. Net after ${money(costPerMile())}/mile fuel (£${S.cfg.petrol.toFixed(2)}/litre ÷ ${S.cfg.mpg} mpg)${S.cfg.insPerHour>0?` and ${money(S.cfg.insPerHour)}/hr worked`:""}.</div>
     </div>`;
+  }
+
+  // month by month
+  const months = {};
+  for(const s of S.shifts){
+    const d = new Date(s.start);
+    const k = d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0");
+    (months[k] = months[k] || []).push(s);
+  }
+  const mkeys = Object.keys(months).sort().reverse();
+  if(mkeys.length){
+    html += `<h1 style="font-size:17px;margin-top:20px">By month</h1><div class="card">`;
+    for(const k of mkeys){
+      const a = agg(months[k]);
+      const [y,m] = k.split("-");
+      const lbl = new Date(Number(y), Number(m)-1, 1).toLocaleDateString("en-GB",{month:"short", year:"numeric"});
+      html += `<div style="padding:10px 0; border-bottom:1px solid var(--line)">
+        <div class="row"><b>${lbl}</b><b>${money(a.g)}</b></div>
+        <div class="dim">${a.n} shift${a.n===1?"":"s"} · ${a.h.toFixed(1)} h · ${money(a.grossPerHour)}/hr · net ${money(a.netPerHour)}/hr · ${a.miles.toFixed(0)} mi</div>
+      </div>`;
+    }
+    html += `</div>`;
   }
 
   const p = profile();
@@ -703,7 +804,19 @@ function viewMe(){
   <h1 style="font-size:17px;margin-top:20px">History</h1>
   ${viewCalendar()}`;
 
-  html += `<h1 style="font-size:17px;margin-top:20px">What it costs</h1>`;
+  const monthHours = monthAgg().h;
+  const audiIns = 159.05;
+  html += `<h1 style="font-size:17px;margin-top:20px">Running costs</h1>
+  <div class="card">
+    <div class="row"><b>Petrol</b><b>${money(costPerMile())}/mile</b></div>
+    <div class="dim">£${S.cfg.petrol.toFixed(2)} per litre ÷ ${S.cfg.mpg} mpg${S.cfg.insPerHour>0?` · + ${money(S.cfg.insPerHour)}/hr worked`:""}</div>
+    <label>Petrol £ per litre</label><input id="c-petrol" type="number" inputmode="decimal" value="${S.cfg.petrol}">
+    <label>Car mpg (real, from the car or a brim-to-brim)</label><input id="c-mpg" type="number" inputmode="decimal" value="${S.cfg.mpg}">
+    <label>Other cost per hour worked (£) — 0 if none</label><input id="c-ins" type="number" inputmode="decimal" value="${S.cfg.insPerHour}">
+    <button class="primary wide tall" onclick="saveCfg()">SAVE</button>
+    <div class="hint">Every net figure is earnings − miles × ${money(costPerMile())} − hours × ${money(S.cfg.insPerHour)}. Zego is not deducted any more.${monthHours>1?` At ${monthHours.toFixed(0)} h this month the Audi policy (£${audiIns.toFixed(2)}/mo) is about ${money(audiIns/monthHours)}/hr — add it above if you want net to carry it.`:""}</div>
+  </div>
+  <h1 style="font-size:17px;margin-top:20px">What it costs</h1>`;
   for(const h of S.habits){
     const spent = monthSpend(h);
     const n = h.logs.filter(l=>l.ts >= new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime()).length;
@@ -733,6 +846,7 @@ function openLogShift(startTs){
     <label>Miles</label><input id="f-miles" type="number" inputmode="decimal" placeholder="0">
     <label>Gross earnings (£)</label><input id="f-gross" type="number" inputmode="decimal" placeholder="0">
     <label>Tips (£)</label><input id="f-tips" type="number" inputmode="decimal" placeholder="0">
+    <label>Promotions (£) — quest / boost paid on top</label><input id="f-promos" type="number" inputmode="decimal" placeholder="0">
     <button class="primary wide tall" onclick="saveShift()">SAVE  +15 XP</button>
     <button class="ghost wide" onclick="closeModal()">back</button>`);
 }
@@ -741,13 +855,22 @@ function saveShift(){
   const miles = parseFloat(document.getElementById("f-miles").value) || 0;
   const gross = parseFloat(document.getElementById("f-gross").value) || 0;
   const tips  = parseFloat(document.getElementById("f-tips").value) || 0;
+  const promos = parseFloat(document.getElementById("f-promos").value) || 0;
   const endTs = Date.now();
-  const h = (endTs - S.shiftStart)/3600000;
-  const net = (gross + tips) - (miles*COST_PER_MILE + h*INS_PER_HOUR);
-  S.shifts.push({id:Date.now(), start:S.shiftStart, end:endTs, miles, gross, tips, net});
+  S.shifts.push({id:Date.now(), start:S.shiftStart, end:endTs, miles, gross, tips, promos});
   S.shiftStart = null;
   addXp(15);
   save(); closeModal(); tab = "shifts"; render();
+}
+
+function saveCfg(){
+  const p = parseFloat(document.getElementById("c-petrol").value);
+  const m = parseFloat(document.getElementById("c-mpg").value);
+  const i = parseFloat(document.getElementById("c-ins").value);
+  if(p > 0) S.cfg.petrol = p;
+  if(m > 0) S.cfg.mpg = m;
+  if(i >= 0) S.cfg.insPerHour = i;
+  save(); render();
 }
 
 function markPaid(id){
