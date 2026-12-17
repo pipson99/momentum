@@ -25,9 +25,20 @@ so it will not work offline and home-screen storage is separate from Safari's.
 
     NOW     one card: next routine step, then today's plan window, then bills
     DAY     the daily routine, split Morning/Afternoon/Evening/Night; tick to complete, add/remove items
-    SHIFTS  start/stop timer, then miles + gross + tips -> live £/hr per shift (gross and net)
+    SHIFTS  start/stop timer, then miles + gross + tips + promotions -> live £/hr per shift (gross and net);
+            lists this week only, "see more" expands to every shift
     MONEY   fixed bills with Mark paid, debt board with payments
-    ME      totals, patterns (best day, best block), weed/tobacco counters, JSON export
+    ME      all-time totals, this month's shifts/hours/earned/£hr, by-month breakdown, patterns
+            (best day, best block), running-cost settings, weed/tobacco counters, JSON export
+
+## Running costs
+
+Net = earnings - miles x costPerMile - hours x insPerHour, where
+
+    costPerMile = petrol £/litre * 4.54609 / mpg
+
+Both are editable on the ME tab (default £1.50/litre, 45 mpg, £0/hr). The Zego pay-as-you-go
+line (£1.9x/hr) is no longer deducted.
 
 ## Work plan (PLAN constant in index.html, minutes since midnight)
 
