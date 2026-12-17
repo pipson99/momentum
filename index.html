@@ -29,7 +29,8 @@
   .xp{color:var(--dim); font-size:13px;}
   .bar{height:8px; background:var(--line); border-radius:4px; margin-top:7px; overflow:hidden;}
   .bar > i{display:block; height:100%; background:var(--acc); border-radius:4px; transition:width .3s;}
-  main{padding:6px 16px 20px; width:100%; max-width:560px; margin:0 auto;}
+  /* keep the document at least one screen tall: iOS mis-anchors a fixed bar on short pages */
+  main{padding:6px 16px 20px; width:100%; max-width:560px; margin:0 auto; min-height:calc(100vh - 78px);}
   h1{font-size:22px; font-weight:800; margin:18px 0 4px;}
   .sub{color:var(--dim); font-size:13px; margin-bottom:12px;}
   .card{background:var(--card); border-radius:18px; padding:16px; margin:8px 0;}
@@ -50,7 +51,7 @@
   .chip{padding:9px 14px; border-radius:12px; font-size:14px;}
   .strike{color:var(--acc); background:transparent;}
   nav{position:fixed; left:0; right:0; bottom:0; display:flex;
-    transform:translateZ(0); will-change:transform;   /* own compositing layer: stops iOS repaint lag */
+    will-change:transform;   /* own compositing layer: stops iOS repaint lag; translateY is set by JS */
     background:rgba(23,28,37,.96);
     backdrop-filter:blur(14px); border-top:1px solid var(--line);
     padding-bottom:env(safe-area-inset-bottom); z-index:10;}
@@ -119,7 +120,7 @@
 <script>
 "use strict";
 const KEY = "momentum.v1";
-const BUILD = "2026-12-17 · v7";   // shown at the bottom of ME so the phone can prove which build it runs
+const BUILD = "2026-12-17 · v8";   // shown at the bottom of ME so the phone can prove which build it runs
 
 // Running costs are editable on the ME tab and live in S.cfg.
 // Fuel is derived from the price of a litre and the car's real mpg, not a fixed pence-per-mile.
@@ -468,8 +469,20 @@ setInterval(()=>{
   if(S.shiftStart && (tab==="now"||tab==="shifts")) render();
 }, 1000);
 document.addEventListener("visibilitychange", ()=>{ if(!document.hidden){ renderedDay = todayKey(); render(); } });
+window.addEventListener("resize", ()=>seatBar());
+window.addEventListener("orientationchange", ()=>setTimeout(seatBar, 250));
 
 // ---------- header ----------
+/** iOS anchors a fixed bottom:0 bar to the document bottom, not the screen, when content is short.
+ *  Measure the gap to the real screen bottom and translate the bar into it. */
+function seatBar(){
+  const nav = document.querySelector("nav");
+  if(!nav) return;
+  const band = Math.round(window.innerHeight - nav.getBoundingClientRect().bottom);
+  if(band > 1) nav.style.transform = `translateY(${band}px)`; else nav.style.transform = "";
+  nav.dataset.band = band;
+}
+
 function renderHeader(){
   const {lvl, have, need} = xpToLevel(S.xp);
   document.getElementById("lvl").textContent = "LVL " + lvl;
@@ -489,6 +502,7 @@ function render(){
   else m.innerHTML = viewMe();
   m.dataset.tab = tab;
   if(resetScroll){ m.scrollTop = 0; window.scrollTo(0,0); }
+  seatBar();
   document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on", b.dataset.tab===tab));
 }
 
@@ -838,7 +852,7 @@ function viewMe(){
     </div>`;
   }
   html += `<button class="ghost wide" onclick="exportData()">export data (JSON)</button>
-  <div class="hint">build ${BUILD} · ${location.host || "local"}</div>`;
+  <div class="hint">build ${BUILD} · ${location.host || "local"} · vh ${window.innerHeight} · doc ${document.documentElement.scrollHeight} · band ${document.querySelector("nav").dataset.band}px</div>`;
   return html;
 }
 
