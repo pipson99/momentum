@@ -122,7 +122,7 @@
 <script>
 "use strict";
 const KEY = "momentum.v1";
-const BUILD = "2026-12-18 · v11";   // shown at the bottom of ME so the phone can prove which build it runs
+const BUILD = "2026-12-18 · v12";   // shown at the bottom of ME so the phone can prove which build it runs
 
 // Running costs are editable on the ME tab and live in S.cfg.
 // Fuel is derived from the price of a litre and the car's real mpg, not a fixed pence-per-mile.
@@ -519,6 +519,7 @@ function viewNow(){
       <div class="huge" style="font-size:28px">${hhmmss(p.end - p.start)}</div>
       <div class="dim">${fmtDate(p.start)} — timer stopped, numbers not added yet</div>
       <button class="primary wide tall" onclick="openLogShift()">ADD NUMBERS  +15 XP</button>
+      <button class="ghost wide" style="color:var(--warn)" onclick="cancelPendingShift()">cancel</button>
     </div>`;
   }
   if(S.shiftStart){
@@ -695,6 +696,7 @@ function viewShifts(){
       <div class="huge" style="font-size:28px">${hhmmss(p.end - p.start)}</div>
       <div class="dim">${fmtDate(p.start)} — timer stopped, numbers not added yet</div>
       <button class="primary wide tall" onclick="openLogShift()">ADD NUMBERS  +15 XP</button>
+      <button class="ghost wide" style="color:var(--warn)" onclick="cancelPendingShift()">cancel</button>
     </div>`;
   }
 
@@ -899,8 +901,10 @@ function openLogShift(){
     <label>Tips (£)</label><input id="f-tips" type="number" inputmode="decimal" placeholder="0">
     <label>Promotions (£) — quest / boost paid on top</label><input id="f-promos" type="number" inputmode="decimal" placeholder="0">
     <button class="primary wide tall" onclick="saveShift()">SAVE  +15 XP</button>
-    <button class="ghost wide" onclick="closeModal()">later — keep the shift waiting</button>`);
+    <button class="ghost wide" onclick="closeModal()">later</button>
+    <button class="ghost wide" style="color:var(--warn)" onclick="cancelPendingShift()">cancel</button>`);
 }
+function cancelPendingShift(){ S.pendingShift = null; save(); closeModal(); render(); }
 
 function saveShift(){
   const p = S.pendingShift;
