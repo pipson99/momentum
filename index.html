@@ -120,7 +120,7 @@
 <script>
 "use strict";
 const KEY = "momentum.v1";
-const BUILD = "2026-12-17 · v10";   // shown at the bottom of ME so the phone can prove which build it runs
+const BUILD = "2026-12-18 · v11";   // shown at the bottom of ME so the phone can prove which build it runs
 
 // Running costs are editable on the ME tab and live in S.cfg.
 // Fuel is derived from the price of a litre and the car's real mpg, not a fixed pence-per-mile.
@@ -143,6 +143,7 @@ const PLAN = {
 const DEFAULTS = {
   xp: 0,
   shiftStart: null,
+  pendingShift: null,
   shifts: [],
   cfg: DEFAULT_CFG,
   obligations: [
@@ -203,6 +204,7 @@ function load(){
   }catch(e){ merged = base; }
   if(!merged.routines) merged.routines = JSON.parse(JSON.stringify(DEFAULTS.routines));
   if(!merged.checks) merged.checks = {};
+  if(!("pendingShift" in merged)) merged.pendingShift = null;
   if(!merged.seeded && window.MOMENTUM_SEED && Array.isArray(window.MOMENTUM_SEED)){
     merged.shifts = window.MOMENTUM_SEED.map((r,i)=>({id: i+1, start:r[0], end:r[1], miles:r[2], gross:r[3], tips:0, promos:0, net:r[4]}));
     merged.seeded = true;
@@ -508,6 +510,15 @@ function render(){
 
 function viewNow(){
   let html = "";
+  if(!S.shiftStart && S.pendingShift){
+    const p = S.pendingShift;
+    html += `<div class="card" style="border:1px solid var(--acc)">
+      <div class="tag acc">NEEDS NUMBERS</div>
+      <div class="huge" style="font-size:28px">${hhmmss(p.end - p.start)}</div>
+      <div class="dim">${fmtDate(p.start)} — timer stopped, numbers not added yet</div>
+      <button class="primary wide tall" onclick="openLogShift()">ADD NUMBERS  +15 XP</button>
+    </div>`;
+  }
   if(S.shiftStart){
     const avg = rateNow();
     const hrs = (now - S.shiftStart)/3600000;
@@ -516,7 +527,7 @@ function viewNow(){
       <div class="huge">${hhmmss(now - S.shiftStart)}</div>
       ${avg>0 ? `<div class="dim">~${money(avg*hrs)} at your ${money(avg)}/hr average (${rateLabel()})</div>` : `<div class="dim">Your first shift sets your hourly rate.</div>`}
       <button class="primary wide tall" onclick="stopTimer()">STOP TIMER</button>
-      <div class="hint">Then put the numbers in SHIFTS.</div>
+      <div class="hint">Stops the clock straight away — add the numbers whenever you can.</div>
     </div>`;
   } else {
     const today = new Date().getDate();
@@ -675,6 +686,16 @@ function viewShifts(){
     html += `<button class="primary wide tall" onclick="startTimer()">START SHIFT (go online)</button>`;
   }
 
+  if(S.pendingShift){
+    const p = S.pendingShift;
+    html += `<div class="card" style="border:1px solid var(--acc)">
+      <div class="tag acc">NEEDS NUMBERS</div>
+      <div class="huge" style="font-size:28px">${hhmmss(p.end - p.start)}</div>
+      <div class="dim">${fmtDate(p.start)} — timer stopped, numbers not added yet</div>
+      <button class="primary wide tall" onclick="openLogShift()">ADD NUMBERS  +15 XP</button>
+    </div>`;
+  }
+
   for(const s of list){
     const h = (s.end - s.start)/3600000;
     const extra = [s.promos ? `${money(s.promos)} promo` : "", s.tips ? `${money(s.tips)} tips` : ""].filter(Boolean).join(" · ");
@@ -684,7 +705,10 @@ function viewShifts(){
         <span class="big" style="margin:0">${money(earn(s))}</span>
         <span style="color:var(--acc); font-weight:800">${money(perHour(s))}/hr</span>
       </div>
-      <div class="dim">${s.miles.toFixed(1)} mi${extra ? " · incl. " + extra : ""} · net ${money(netPerHour(s))}/hr</div>
+      <div class="row">
+        <div class="dim">${s.miles.toFixed(1)} mi${extra ? " · incl. " + extra : ""} · net ${money(netPerHour(s))}/hr</div>
+        <button class="ghost" style="padding:6px 4px; font-size:13px" onclick="openEditShift(${s.id})">edit</button>
+      </div>
     </div>`;
   }
 
@@ -856,30 +880,60 @@ function viewMe(){
 function startTimer(){ S.shiftStart = Date.now(); save(); render(); }
 function cancelTimer(){ S.shiftStart = null; save(); render(); }
 function stopTimer(){
-  const t = S.shiftStart || Date.now();
-  openLogShift(t);
+  // stop the clock now and park the shift; the numbers can be entered later from SHIFTS
+  const start = S.shiftStart || Date.now();
+  S.pendingShift = {start, end: Date.now()};
+  S.shiftStart = null;
+  save(); render();
+  openLogShift();
 }
-function openLogShift(startTs){
-  S.shiftStart = startTs;
+function openLogShift(){
+  const p = S.pendingShift;
+  if(!p){ closeModal(); return; }
   modal(`<h2>Shift numbers</h2>
+    <div class="dim">Timer stopped · ${hhmmss(p.end - p.start)} · ${fmtDate(p.start)}</div>
     <label>Miles</label><input id="f-miles" type="number" inputmode="decimal" placeholder="0">
     <label>Gross earnings (£)</label><input id="f-gross" type="number" inputmode="decimal" placeholder="0">
     <label>Tips (£)</label><input id="f-tips" type="number" inputmode="decimal" placeholder="0">
     <label>Promotions (£) — quest / boost paid on top</label><input id="f-promos" type="number" inputmode="decimal" placeholder="0">
     <button class="primary wide tall" onclick="saveShift()">SAVE  +15 XP</button>
-    <button class="ghost wide" onclick="closeModal()">back</button>`);
+    <button class="ghost wide" onclick="closeModal()">later — keep the shift waiting</button>`);
 }
 
 function saveShift(){
+  const p = S.pendingShift;
+  if(!p){ closeModal(); return; }
   const miles = parseFloat(document.getElementById("f-miles").value) || 0;
   const gross = parseFloat(document.getElementById("f-gross").value) || 0;
   const tips  = parseFloat(document.getElementById("f-tips").value) || 0;
   const promos = parseFloat(document.getElementById("f-promos").value) || 0;
-  const endTs = Date.now();
-  S.shifts.push({id:Date.now(), start:S.shiftStart, end:endTs, miles, gross, tips, promos});
-  S.shiftStart = null;
+  S.shifts.push({id:Date.now(), start:p.start, end:p.end, miles, gross, tips, promos});
+  S.pendingShift = null;
   addXp(15);
   save(); closeModal(); tab = "shifts"; render();
+}
+
+function openEditShift(id){
+  const s = S.shifts.find(x=>x.id===id);
+  if(!s) return;
+  modal(`<h2>Edit shift</h2>
+    <div class="dim">${fmtDate(s.start)} · ${((s.end-s.start)/3600000).toFixed(2)} h</div>
+    <label>Miles</label><input id="f-miles" type="number" inputmode="decimal" value="${s.miles}">
+    <label>Gross earnings (£)</label><input id="f-gross" type="number" inputmode="decimal" value="${s.gross}">
+    <label>Tips (£)</label><input id="f-tips" type="number" inputmode="decimal" value="${s.tips||0}">
+    <label>Promotions (£)</label><input id="f-promos" type="number" inputmode="decimal" value="${s.promos||0}">
+    <button class="primary wide tall" onclick="saveEditShift(${id})">SAVE</button>
+    <button class="ghost wide" onclick="closeModal()">cancel</button>`);
+}
+function saveEditShift(id){
+  const s = S.shifts.find(x=>x.id===id);
+  if(!s){ closeModal(); return; }
+  s.miles  = parseFloat(document.getElementById("f-miles").value) || 0;
+  s.gross  = parseFloat(document.getElementById("f-gross").value) || 0;
+  s.tips   = parseFloat(document.getElementById("f-tips").value) || 0;
+  s.promos = parseFloat(document.getElementById("f-promos").value) || 0;
+  delete s.net;
+  save(); closeModal(); render();
 }
 
 function saveCfg(){
