@@ -57,7 +57,10 @@ Every routine tick is 5 XP, a bill paid is 25, a logged shift is 15. No streaks,
 
 ## State shape (localStorage key `momentum.v1`)
 
-    { xp, shiftStart, shifts[], obligations[], debts[], habits[], routines[], checks{} }
+    { xp, shiftStart, pendingShift, shifts[], obligations[], debts[], habits[], routines[], checks{} }
+
+pendingShift = {start, end} — a shift whose timer was stopped but numbers were not entered yet;
+it shows as NEEDS NUMBERS until the numbers are saved.
 
 `checks` is a map of date -> [itemId] so ticking is per-day and history is kept.
 Seeded from Budget.md: fixed bills, debts (sister 4000, Flex arrears 1000, I Cornea 150,
