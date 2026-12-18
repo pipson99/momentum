@@ -119,10 +119,11 @@
 <div id="modal"></div>
 
 <script src="seed.js"></script>
+<script src="uber_seed.js"></script>
 <script>
 "use strict";
 const KEY = "momentum.v1";
-const BUILD = "2026-12-18 · v13";   // shown at the bottom of ME so the phone can prove which build it runs
+const BUILD = "2026-12-18 · v14";   // shown at the bottom of ME so the phone can prove which build it runs
 
 // Running costs are editable on the ME tab and live in S.cfg.
 // Fuel is derived from the price of a litre and the car's real mpg, not a fixed pence-per-mile.
@@ -196,6 +197,7 @@ const DEFAULTS = {
 };
 
 let S = load();
+save();  // persist seed / one-time import migrations straight away
 
 function load(){
   const base = JSON.parse(JSON.stringify(DEFAULTS));
@@ -210,6 +212,17 @@ function load(){
   if(!merged.seeded && window.MOMENTUM_SEED && Array.isArray(window.MOMENTUM_SEED)){
     merged.shifts = window.MOMENTUM_SEED.map((r,i)=>({id: i+1, start:r[0], end:r[1], miles:r[2], gross:r[3], tips:0, promos:0, net:r[4]}));
     merged.seeded = true;
+  }
+  if(!merged.uberImportV1 && window.MOMENTUM_UBER_SEED && Array.isArray(window.MOMENTUM_UBER_SEED)){
+    // one-time backfill of days missing from the Google Sheet; skips any date already in the app
+    const existingDays = new Set((merged.shifts||[]).map(s=>dayKeyOf(new Date(s.start))));
+    let nextId = (merged.shifts||[]).reduce((m,s)=>Math.max(m, +s.id||0), 0) + 1;
+    for(const r of window.MOMENTUM_UBER_SEED){
+      const k = dayKeyOf(new Date(r[0]));
+      if(existingDays.has(k)) continue;
+      merged.shifts.push({id: nextId++, start:r[0], end:r[1], miles:r[2], gross:r[3], tips:r[4], promos:r[5]});
+    }
+    merged.uberImportV1 = true;
   }
   if(!merged.cfg) merged.cfg = {};
   for(const k of ["petrol","mpg","insPerHour","daysTarget"]) if(typeof merged.cfg[k] !== "number") merged.cfg[k] = DEFAULT_CFG[k];

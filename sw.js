@@ -1,8 +1,8 @@
 /* Momentum — offline shell. No network calls, no analytics, no remote data.
  * Network-first for the app itself so updates always land on the next open.
  * Any older cache (momentum-v8 etc.) is deleted on activate. */
-const CACHE = "momentum-v12";
-const ASSETS = ["./", "index.html", "seed.js", "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png"];
+const CACHE = "momentum-v13";
+const ASSETS = ["./", "index.html", "seed.js", "uber_seed.js", "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).catch(() => {}).then(() => self.skipWaiting()));
