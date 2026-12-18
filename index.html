@@ -123,7 +123,7 @@
 <script>
 "use strict";
 const KEY = "momentum.v1";
-const BUILD = "2026-12-18 · v14";   // shown at the bottom of ME so the phone can prove which build it runs
+const BUILD = "2026-12-18 · v15";   // shown at the bottom of ME so the phone can prove which build it runs
 
 // Running costs are editable on the ME tab and live in S.cfg.
 // Fuel is derived from the price of a litre and the car's real mpg, not a fixed pence-per-mile.
@@ -822,11 +822,13 @@ function viewMe(){
     </div>
   </div>`;
 
-  // where the money comes from: by weekday and by start block
+  // where the money comes from: best single shift, then weekday and start-block averages
   const DOW = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
   const dowAgg = {}, blkAgg = {};
+  let bestShift = null;
   for(const s of S.shifts){
     const h = (s.end - s.start)/3600000, g = earn(s);
+    if(h > 0.3 && (!bestShift || g/h > bestShift.rate)) bestShift = {rate: g/h, start: s.start, g, h};
     const d = DOW[new Date(s.start).getDay()];
     dowAgg[d] = dowAgg[d] || {h:0, g:0}; dowAgg[d].h += h; dowAgg[d].g += g;
     const st = new Date(s.start).getHours();
@@ -836,11 +838,13 @@ function viewMe(){
   const bestDow = Object.entries(dowAgg).sort((a,b)=>(b[1].g/b[1].h)-(a[1].g/a[1].h))[0];
   const bestBlk = Object.entries(blkAgg).sort((a,b)=>(b[1].g/b[1].h)-(a[1].g/a[1].h))[0];
   if(bestDow){
+    const bestLbl = bestShift ? new Date(bestShift.start).toLocaleDateString("en-GB",{weekday:"short", day:"numeric", month:"short"}) : "";
     html += `<div class="card">
       <div class="tag">PATTERNS</div>
-      <div class="big" style="font-size:22px">Best day: ${bestDow[0]} — ${money(bestDow[1].g/bestDow[1].h)}/hr</div>
-      <div class="big" style="font-size:22px">Best block: ${bestBlk[0]} — ${money(bestBlk[1].g/bestBlk[1].h)}/hr</div>
-      <div class="hint">From ${S.shifts.length} logged shifts. Net after ${money(costPerMile())}/mile fuel${S.cfg.insPerHour>0?` and ${money(S.cfg.insPerHour)}/hr`:""}.</div>
+      ${bestShift ? `<div class="big" style="font-size:22px">Best shift: ${bestLbl} — ${money(bestShift.rate)}/hr</div>` : ""}
+      <div class="big" style="font-size:22px">Best weekday (avg): ${bestDow[0]} — ${money(bestDow[1].g/bestDow[1].h)}/hr</div>
+      <div class="big" style="font-size:22px">Best start block (avg): ${bestBlk[0]} — ${money(bestBlk[1].g/bestBlk[1].h)}/hr</div>
+      <div class="hint">Best shift = your single best logged shift. Weekday and start block are averages over all ${S.shifts.length} shifts. Net after ${money(costPerMile())}/mile fuel${S.cfg.insPerHour>0?` and ${money(S.cfg.insPerHour)}/hr`:""}.</div>
     </div>`;
   }
 
