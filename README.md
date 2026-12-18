@@ -23,7 +23,7 @@ so it will not work offline and home-screen storage is separate from Safari's.
 
 ## Tabs
 
-    NOW     one card: next routine step, then today's plan window, then bills
+    NOW     next routine step, today's plan window, THIS WEEK (days worked vs target + Mon–Sun chips), then debt/bills
     DAY     the daily routine, split Morning/Afternoon/Evening/Night; tick to complete, add/remove items
     SHIFTS  start/stop timer, then miles + gross + tips + promotions -> live £/hr per shift (gross and net);
             lists this week only, "see more" expands to every shift
@@ -38,7 +38,8 @@ Net = earnings - miles x costPerMile - hours x insPerHour, where
     costPerMile = petrol £/litre * 4.54609 / mpg
 
 Both are editable on the ME tab (default £1.50/litre, 45 mpg, £0/hr). The Zego pay-as-you-go
-line (£1.9x/hr) is no longer deducted.
+line (£1.9x/hr) is no longer deducted. Same card holds `daysTarget` (default 5) — the weekly
+days-worked target shown on the NOW tab.
 
 ## Work plan (PLAN constant in index.html, minutes since midnight)
 

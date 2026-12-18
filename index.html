@@ -122,12 +122,12 @@
 <script>
 "use strict";
 const KEY = "momentum.v1";
-const BUILD = "2026-12-18 · v12";   // shown at the bottom of ME so the phone can prove which build it runs
+const BUILD = "2026-12-18 · v13";   // shown at the bottom of ME so the phone can prove which build it runs
 
 // Running costs are editable on the ME tab and live in S.cfg.
 // Fuel is derived from the price of a litre and the car's real mpg, not a fixed pence-per-mile.
 const L_PER_GALLON = 4.54609;
-const DEFAULT_CFG  = {petrol: 1.50, mpg: 45, insPerHour: 0};   // £/litre · mpg · £/hour worked
+const DEFAULT_CFG  = {petrol: 1.50, mpg: 45, insPerHour: 0, daysTarget: 5};   // £/litre · mpg · £/hour worked · days worked target per week
 const costPerMile = () => { const c = S.cfg; return (c.petrol * L_PER_GALLON) / (c.mpg > 0 ? c.mpg : 45); };
 const insPerHour  = () => (S.cfg.insPerHour || 0);
 
@@ -212,7 +212,7 @@ function load(){
     merged.seeded = true;
   }
   if(!merged.cfg) merged.cfg = {};
-  for(const k of ["petrol","mpg","insPerHour"]) if(typeof merged.cfg[k] !== "number") merged.cfg[k] = DEFAULT_CFG[k];
+  for(const k of ["petrol","mpg","insPerHour","daysTarget"]) if(typeof merged.cfg[k] !== "number") merged.cfg[k] = DEFAULT_CFG[k];
   if(!merged.costModelV2){
     // petrol modelled as £/litre ÷ mpg, Zego pay-as-you-go (£1.9x/hr) cancelled: recompute every stored net
     for(const s of (merged.shifts||[])){ if(typeof s.promos !== "number") s.promos = 0; delete s.net; }
@@ -495,6 +495,12 @@ function renderHeader(){
 }
 
 // ---------- views ----------
+function weekDaysWorked(){
+  const ws = weekStartMs(), we = ws + 7*86400000;
+  const keys = new Set();
+  for(const s of S.shifts) if(s.start >= ws && s.start < we) keys.add(dayKeyOf(new Date(s.start)));
+  return keys;
+}
 function render(){
   renderHeader();
   const m = document.getElementById("main");
@@ -601,6 +607,22 @@ function viewNow(){
 
   const owed = S.debts.reduce((a,d)=>a+Math.max(0,d.total-d.paid),0);
   const avg = rateNow();
+  const target = S.cfg.daysTarget || 5;
+  const wdays = weekDaysWorked();
+  const wsMs = weekStartMs();
+  let chips = "";
+  for(let i=0;i<7;i++){
+    const d = new Date(wsMs + i*86400000);
+    const on = wdays.has(dayKeyOf(d));
+    chips += `<span style="display:inline-block;min-width:36px;text-align:center;padding:4px 0;border-radius:8px;margin-right:4px;font-size:12px;font-weight:700;${on?"background:var(--acc);color:#0E1116":"background:var(--line);color:var(--dim)"}">${["Mon","Tue","Wed","Thu","Fri","Sat","Sun"][i]}</span>`;
+  }
+  html += `<div class="card">
+    <div class="row"><div class="tag">THIS WEEK</div><div class="dim">${wdays.size}/${target} days</div></div>
+    <div class="big" style="font-size:24px">${wdays.size} of ${target} days worked</div>
+    <div class="progress"><i style="width:${Math.min(100, wdays.size/target*100)}%"></i></div>
+    <div style="margin-top:10px">${chips}</div>
+    <div class="dim" style="margin-top:8px">${wdays.size>=target ? "Target hit — anything more is extra." : `${target-wdays.size} more day${target-wdays.size===1?"":"s"} to hit the week.`}</div>
+  </div>`;
   html += `<div class="card">
     <div class="tag">DEBT</div>
     <div class="big">${money(owed)} left to repay</div>
@@ -860,6 +882,7 @@ function viewMe(){
     <label>Petrol £ per litre</label><input id="c-petrol" type="number" inputmode="decimal" value="${S.cfg.petrol}">
     <label>Citroën C1 mpg</label><input id="c-mpg" type="number" inputmode="decimal" value="${S.cfg.mpg}">
     <label>Cost per hour worked (£)</label><input id="c-ins" type="number" inputmode="decimal" value="${S.cfg.insPerHour}">
+    <label>Days worked target per week</label><input id="c-days" type="number" inputmode="numeric" min="1" max="7" value="${S.cfg.daysTarget || 5}">
     <button class="primary wide tall" onclick="saveCfg()">SAVE</button>
   </div>
   <h1 style="font-size:17px;margin-top:20px">What it costs</h1>`;
@@ -946,9 +969,11 @@ function saveCfg(){
   const p = parseFloat(document.getElementById("c-petrol").value);
   const m = parseFloat(document.getElementById("c-mpg").value);
   const i = parseFloat(document.getElementById("c-ins").value);
+  const dt = parseInt(document.getElementById("c-days").value, 10);
   if(p > 0) S.cfg.petrol = p;
   if(m > 0) S.cfg.mpg = m;
   if(i >= 0) S.cfg.insPerHour = i;
+  if(dt >= 1 && dt <= 7) S.cfg.daysTarget = dt;
   save(); render();
 }
 
