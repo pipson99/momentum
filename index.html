@@ -123,7 +123,7 @@
 <script>
 "use strict";
 const KEY = "momentum.v1";
-const BUILD = "2026-12-18 · v15";   // shown at the bottom of ME so the phone can prove which build it runs
+const BUILD = "2026-12-19 · v16";   // shown at the bottom of ME so the phone can prove which build it runs
 
 // Running costs are editable on the ME tab and live in S.cfg.
 // Fuel is derived from the price of a litre and the car's real mpg, not a fixed pence-per-mile.
@@ -723,6 +723,7 @@ function viewShifts(){
   } else {
     html += `<button class="primary wide tall" onclick="startTimer()">START SHIFT (go online)</button>`;
   }
+  html += `<button class="ghost wide" onclick="openManualShift()">+ add a shift manually</button>`;
 
   if(S.pendingShift){
     const p = S.pendingShift;
@@ -922,7 +923,13 @@ function viewMe(){
 
 // ---------- actions ----------
 function startTimer(){ S.shiftStart = Date.now(); save(); render(); }
-function cancelTimer(){ S.shiftStart = null; save(); render(); }
+function cancelTimer(){
+  modal(`<h2>Discard the running timer?</h2>
+    <div class="dim">${hhmmss(Date.now() - S.shiftStart)} on the clock — nothing is logged for this shift.</div>
+    <button class="primary wide tall" onclick="closeModal()">keep the timer</button>
+    <button class="ghost wide" style="color:var(--warn)" onclick="doCancelTimer()">discard it</button>`);
+}
+function doCancelTimer(){ S.shiftStart = null; save(); closeModal(); render(); }
 function stopTimer(){
   // stop the clock now and park the shift; the numbers can be entered later from SHIFTS
   const start = S.shiftStart || Date.now();
@@ -944,7 +951,55 @@ function openLogShift(){
     <button class="ghost wide" onclick="closeModal()">later</button>
     <button class="ghost wide" style="color:var(--warn)" onclick="cancelPendingShift()">cancel</button>`);
 }
-function cancelPendingShift(){ S.pendingShift = null; save(); closeModal(); render(); }
+function cancelPendingShift(){
+  const p = S.pendingShift;
+  if(!p){ closeModal(); return; }
+  modal(`<h2>Discard this shift?</h2>
+    <div class="dim">${fmtDate(p.start)} · ${hhmmss(p.end - p.start)} — it will not be logged and cannot be recovered.</div>
+    <button class="primary wide tall" onclick="openLogShift()">keep it — add numbers</button>
+    <button class="ghost wide" style="color:var(--warn)" onclick="doCancelPendingShift()">discard shift</button>`);
+}
+function doCancelPendingShift(){ S.pendingShift = null; save(); closeModal(); render(); }
+
+// manual backfill: for a shift that was never timed or got discarded by mistake
+function openManualShift(){
+  const today = dayKeyOf(new Date());
+  modal(`<h2>Add a shift manually</h2>
+    <div class="dim">For a shift you forgot to time — or lost by mistake.</div>
+    <label>Date</label><input id="f-date" type="date" value="${today}">
+    <label>Start time</label><input id="f-start" type="time" value="18:00">
+    <label>End time</label><input id="f-end" type="time" value="22:00">
+    <div class="hint">If the end is earlier than the start it counts as overnight.</div>
+    <label>Miles</label><input id="f-miles" type="number" inputmode="decimal" placeholder="0">
+    <label>Gross earnings (£)</label><input id="f-gross" type="number" inputmode="decimal" placeholder="0">
+    <label>Tips (£)</label><input id="f-tips" type="number" inputmode="decimal" placeholder="0">
+    <label>Promotions (£)</label><input id="f-promos" type="number" inputmode="decimal" placeholder="0">
+    <button class="primary wide tall" onclick="saveManualShift()">SAVE  +15 XP</button>
+    <button class="ghost wide" onclick="closeModal()">cancel</button>`);
+}
+function localTs(dateStr, timeStr){
+  const [y,m,d] = (dateStr||"").split("-").map(Number);
+  const [hh,mm] = (timeStr||"").split(":").map(Number);
+  if(!y || !m || !d || isNaN(hh) || isNaN(mm)) return null;
+  return new Date(y, m-1, d, hh, mm, 0, 0).getTime();
+}
+function saveManualShift(){
+  const dateV = document.getElementById("f-date").value;
+  const start = localTs(dateV, document.getElementById("f-start").value);
+  let end = localTs(dateV, document.getElementById("f-end").value);
+  if(start === null || end === null || !dateV){
+    alert("Pick a date, a start time and an end time.");
+    return;
+  }
+  if(end <= start) end += 86400000;
+  const miles = parseFloat(document.getElementById("f-miles").value) || 0;
+  const gross = parseFloat(document.getElementById("f-gross").value) || 0;
+  const tips  = parseFloat(document.getElementById("f-tips").value) || 0;
+  const promos = parseFloat(document.getElementById("f-promos").value) || 0;
+  S.shifts.push({id:Date.now(), start, end, miles, gross, tips, promos});
+  addXp(15);
+  save(); closeModal(); tab = "shifts"; render();
+}
 
 function saveShift(){
   const p = S.pendingShift;
